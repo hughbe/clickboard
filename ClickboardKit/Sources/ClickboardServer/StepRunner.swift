@@ -1,0 +1,69 @@
+import ClickboardKit
+import Foundation
+
+/// Carries out the steps of a button in order.
+///
+/// The steps after one that opens an app are meant for that app, so the runner waits until it is in
+/// front, and stops if the user switches to another app before the next key press.
+@MainActor
+struct StepRunner {
+    let host: any HostController
+    /// How long to wait for an app to come to the front.
+    var openingTimeout = Duration.seconds(15)
+    /// How long an app gets between coming to the front and the next step, to show its window.
+    var settlingTime = Duration.milliseconds(400)
+    /// The time between two steps, so that an app can react to the first.
+    var gap = Duration.milliseconds(100)
+
+    /// Carries out the steps, and returns after the last one.
+    ///
+    /// - Throws: An error whose description is shown to the user on the phone, or `CancellationError`.
+    func run(_ steps: [CustomButton.Step]) async throws {
+        /// The app that the next key press is meant for, if it is known.
+        var target: InstalledApp?
+        for (index, step) in steps.enumerated() {
+            if index > 0 { try await Task.sleep(for: gap) }
+            try Task.checkCancellation()
+
+            switch step {
+            case .openApp(let bundleID, let name):
+                try await host.perform(.openApp(bundleID: bundleID))
+                // Nothing depends on when the last app opens, and an app without a Dock icon never comes
+                // to the front.
+                guard index < steps.count - 1 else { break }
+                let app = InstalledApp(bundleID: bundleID, name: name)
+                try await waitUntilInFront(app)
+                target = app
+            case .shortcut, .type:
+                try checkKeyboard(for: target)
+                if let command = step.command { try await host.perform(command) }
+                // A shortcut can switch to another app on purpose.
+                if case .shortcut = step { target = nil }
+            case .wait(let seconds):
+                let range = CustomButton.Step.waitingTimes
+                try await Task.sleep(for: .seconds(min(max(seconds, range.lowerBound), range.upperBound)))
+            }
+        }
+    }
+
+    private func waitUntilInFront(_ app: InstalledApp) async throws {
+        let deadline = ContinuousClock.now + openingTimeout
+        while host.status().frontApp?.bundleID != app.bundleID {
+            guard ContinuousClock.now < deadline else {
+                throw HostError("\(app.name) didn’t come to the front in time, so the Mac skipped the steps after it.")
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try await Task.sleep(for: settlingTime)
+    }
+
+    private func checkKeyboard(for target: InstalledApp?) throws {
+        let status = host.status()
+        guard status.canControlInput else {
+            throw HostError("Clickboard needs permission to control the Mac before it can press keys. Click its icon in the Mac’s menu bar to set it up.")
+        }
+        if let target, status.frontApp?.bundleID != target.bundleID {
+            throw HostError("\(target.name) was no longer in front, so the Mac skipped the remaining steps.")
+        }
+    }
+}

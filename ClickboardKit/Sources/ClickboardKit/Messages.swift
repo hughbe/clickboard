@@ -45,6 +45,12 @@ public enum RemoteCommand: Codable, Sendable, Hashable {
     case quitApp(processID: Int32)
     /// Opens an installed app, or brings it to the front if it is running.
     case openApp(bundleID: String)
+    /// Carries out the steps of a button in order. The Mac answers with
+    /// ``ServerMessage/finished(id:failure:)`` and the same number, and stops early if the phone
+    /// disconnects.
+    case run(steps: [CustomButton.Step], id: Int)
+    /// Stops carrying out steps. The Mac doesn't answer.
+    case stop(id: Int)
     /// Locks, sleeps, restarts or shuts down the Mac.
     case power(PowerAction)
     /// Puts an item on the Mac's clipboard. The Mac answers with ``ServerMessage/clipboard(_:id:)``
@@ -83,6 +89,9 @@ public enum ServerMessage: Codable, Sendable, Hashable {
     case appIcons([AppIcon])
     /// A command could not be carried out. The message is written for the user.
     case commandFailed(message: String)
+    /// The Mac has carried out the steps of a ``RemoteCommand/run(steps:id:)`` command, or stopped
+    /// because one of them failed. The failure is written for the user.
+    case finished(id: Int, failure: String?)
     /// The answer to a ``RemoteCommand/setClipboard(item:id:)`` or
     /// ``RemoteCommand/getClipboard(id:)`` command.
     case clipboard(ClipboardReply, id: Int)

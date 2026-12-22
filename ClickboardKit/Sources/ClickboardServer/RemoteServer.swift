@@ -71,6 +71,10 @@ public final class RemoteServer {
     /// The open connections and the tasks serving them, for closing one early.
     private var sessions: [Connection.ID: (connection: Connection, task: Task<Void, any Error>)] = [:]
 
+    /// The steps that are being carried out. Only one button runs at a time, because its steps depend
+    /// on which app is in front.
+    private var run: (client: Connection.ID, id: Int, task: Task<Void, Never>)?
+
     /// Creates a server. Call ``start()`` to accept connections.
     ///
     /// - Parameters:
@@ -205,6 +209,7 @@ public final class RemoteServer {
         var heldButtons: Set<MouseButton> = []
         defer {
             statusUpdates?.cancel()
+            stopRun(for: connection.id)
             // A phone that leaves in the middle of a drag must not leave the button down.
             for button in heldButtons {
                 Task { try? await host.perform(.mouse(button: button, action: .release)) }
@@ -224,6 +229,10 @@ public final class RemoteServer {
             case .openApp, .activateApp:
                 // Opening an app can take seconds. The pointer must keep moving meanwhile.
                 Task { await perform(command, for: connection) }
+            case .run(let steps, let id):
+                await start(steps, id: id, for: connection)
+            case .stop(let id):
+                stopRun(for: connection.id, id: id)
             case .getClipboard(let id):
                 // This can wait for the user too, and it takes time to make a large picture smaller.
                 Task {
@@ -247,6 +256,37 @@ public final class RemoteServer {
         } catch {
             try? await connection.send(.clickboard(ServerMessage.commandFailed(message: error.localizedDescription)))
         }
+    }
+
+    /// Starts carrying out the steps of a button, and tells the phone when they are done.
+    private func start(_ steps: [CustomButton.Step], id: Int, for connection: Connection) async {
+        guard run == nil else {
+            let failure = "The Mac is still carrying out the steps of another button. Try again when it has finished."
+            try? await connection.send(.clickboard(ServerMessage.finished(id: id, failure: failure)))
+            return
+        }
+        let task = Task {
+            var failure: String?
+            do {
+                try await StepRunner(host: host).run(steps)
+            } catch {
+                failure = error.localizedDescription
+            }
+            // Whoever cancelled this has already cleared `run`, which may belong to another button now.
+            guard !Task.isCancelled else { return }
+            run = nil
+            try? await connection.send(.clickboard(ServerMessage.finished(id: id, failure: failure)))
+        }
+        run = (connection.id, id, task)
+    }
+
+    /// Stops the steps that a phone started before the next one.
+    ///
+    /// - Parameter id: Which command to stop, or `nil` for any.
+    private func stopRun(for client: Connection.ID, id: Int? = nil) {
+        guard let run, run.client == client, id == nil || id == run.id else { return }
+        run.task.cancel()
+        self.run = nil
     }
 
     /// Tells the phone what became of a clipboard command.

@@ -120,11 +120,16 @@ public final class MacHostController: HostController {
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
                 throw HostError("That app is no longer installed on this Mac.")
             }
-            try await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+            let app = try await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+            // An app can be in front before it is ready for key presses.
+            let deadline = ContinuousClock.now + .seconds(10)
+            while !app.isFinishedLaunching, !app.isTerminated, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(50))
+            }
         case .power(let action):
             try perform(action)
-        case .setClipboard, .getClipboard:
-            // The server calls the methods below for these, because the phone expects an answer.
+        case .run, .stop, .setClipboard, .getClipboard:
+            // The server handles these itself, because the phone expects an answer.
             break
         }
     }

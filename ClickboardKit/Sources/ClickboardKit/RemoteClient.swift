@@ -45,6 +45,8 @@ public final class RemoteClient {
     public private(set) var appIcons: [Int32: Data] = [:]
     /// The apps the Mac can open.
     public private(set) var installedApps: [InstalledApp] = []
+    /// The button whose steps the Mac is carrying out, if it has more than one.
+    public private(set) var runningButton: CustomButton?
     /// A message for the user after a connection fails, drops or a command fails.
     public var alert: String?
 
@@ -69,6 +71,8 @@ public final class RemoteClient {
     /// The clipboard commands that the Mac hasn't answered.
     private var clipboardRequests: [Int: CheckedContinuation<ClipboardReply, any Error>] = [:]
     private var lastClipboardRequest = 0
+    /// The number of the latest command that runs a button's steps.
+    private var lastRun = 0
     /// How many connections in a row dropped before the Mac let this phone in.
     private var dropsBeforeWelcome = 0
 
@@ -115,6 +119,27 @@ public final class RemoteClient {
     public func send(_ command: RemoteCommand) {
         guard isConnected else { return }
         outbox?.enqueue(command)
+    }
+
+    /// Does what a button is for. A button with several steps does nothing while the Mac is still
+    /// carrying out the steps of another.
+    public func press(_ button: CustomButton) {
+        guard isConnected else { return }
+        guard button.steps.count > 1 else {
+            if let command = button.steps.first?.command { send(command) }
+            return
+        }
+        guard runningButton == nil else { return }
+        lastRun += 1
+        runningButton = button
+        send(.run(steps: button.steps, id: lastRun))
+    }
+
+    /// Stops the button that is running before its next step.
+    public func stopRunningButton() {
+        guard runningButton != nil else { return }
+        runningButton = nil
+        send(.stop(id: lastRun))
     }
 
     /// Puts an item on the Mac's clipboard, and returns when it is there.
@@ -273,6 +298,11 @@ public final class RemoteClient {
             for icon in icons { appIcons[icon.processID] = icon.png }
         case .commandFailed(let message):
             alert = message
+        case .finished(let id, let failure):
+            // The user may have stopped it, and started another since.
+            guard id == lastRun, runningButton != nil else { break }
+            runningButton = nil
+            if let failure { alert = failure }
         case .clipboard(let reply, let id):
             // There is no request if the user gave up waiting.
             clipboardRequests.removeValue(forKey: id)?.resume(returning: reply)
@@ -301,6 +331,9 @@ public final class RemoteClient {
 
     /// Connects to the same Mac again. Commands that weren't sent before the drop are discarded.
     private func reconnect(_ dropped: Connection, to mac: TrustedDevice) {
+        if let runningButton {
+            alert = "The connection was lost while “\(runningButton.title)” was running, so the Mac may not have finished it."
+        }
         letGoOfConnection()
         dropsBeforeWelcome += 1
         state = .reconnecting(mac)
@@ -380,6 +413,7 @@ public final class RemoteClient {
         }
         connection = nil
         outbox = nil
+        runningButton = nil
         let unanswered = clipboardRequests.values
         clipboardRequests = [:]
         for request in unanswered {
