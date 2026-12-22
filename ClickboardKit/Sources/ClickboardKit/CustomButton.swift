@@ -19,13 +19,19 @@ public struct CustomButton: Codable, Sendable, Hashable, Identifiable {
     public var symbol: String
     public var color: Color
     public var action: Action
+    /// The app that must be in front for the button to show, or `nil` if it always shows.
+    public var onlyIn: InstalledApp?
 
-    public init(id: UUID = UUID(), title: String, symbol: String = "star", color: Color = .blue, action: Action) {
+    public init(
+        id: UUID = UUID(), title: String, symbol: String = "star", color: Color = .blue, action: Action,
+        onlyIn: InstalledApp? = nil
+    ) {
         self.id = id
         self.title = title
         self.symbol = symbol
         self.color = color
         self.action = action
+        self.onlyIn = onlyIn
     }
 
     /// What to send to the Mac when the user taps the button.
@@ -63,8 +69,14 @@ public struct CustomButton: Codable, Sendable, Hashable, Identifiable {
             CustomButton(title: "Mission Control", symbol: "rectangle.3.group", color: .purple, action: .shortcut(key: .upArrow, modifiers: [.control])),
             CustomButton(title: "Full Screen", symbol: "arrow.up.left.and.arrow.down.right", color: .green, action: .shortcut(key: .character("f"), modifiers: [.control, .command])),
             CustomButton(title: "Reopen Tab", symbol: "arrow.uturn.backward", color: .orange, action: .shortcut(key: .character("t"), modifiers: [.shift, .command])),
-            CustomButton(title: "Mute in Zoom", symbol: "mic.slash", color: .red, action: .shortcut(key: .character("a"), modifiers: [.shift, .command])),
-            CustomButton(title: "Mute in Teams", symbol: "mic.slash", color: .red, action: .shortcut(key: .character("m"), modifiers: [.shift, .command])),
+            CustomButton(
+                title: "Mute in Zoom", symbol: "mic.slash", color: .red, action: .shortcut(key: .character("a"), modifiers: [.shift, .command]),
+                onlyIn: InstalledApp(bundleID: "us.zoom.xos", name: "Zoom")
+            ),
+            CustomButton(
+                title: "Mute in Teams", symbol: "mic.slash", color: .red, action: .shortcut(key: .character("m"), modifiers: [.shift, .command]),
+                onlyIn: InstalledApp(bundleID: "com.microsoft.teams2", name: "Microsoft Teams")
+            ),
             CustomButton(title: "Mute in Google Meet", symbol: "mic.slash", color: .red, action: .shortcut(key: .character("d"), modifiers: [.command])),
         ]
     }
@@ -99,6 +111,35 @@ public struct CustomButtons: Sendable, Hashable, RawRepresentable {
         } else {
             all.append(button)
         }
+    }
+
+    /// Buttons that show at the same time.
+    public struct Group: Sendable, Hashable, Identifiable {
+        /// The app that must be in front, or `nil` for the buttons that always show.
+        public var app: InstalledApp?
+        public var buttons: [CustomButton]
+
+        public var id: String { app?.bundleID ?? "" }
+    }
+
+    /// The buttons that always show, then those for each app in order of its name. No group is empty.
+    public var groups: [Group] {
+        Dictionary(grouping: all) { $0.onlyIn?.bundleID }
+            .values
+            .map { Group(app: $0[0].onlyIn, buttons: $0) }
+            .sorted { lhs, rhs in
+                guard let left = lhs.app else { return true }
+                guard let right = rhs.app else { return false }
+                let order = left.name.localizedStandardCompare(right.name)
+                return order == .orderedSame ? left.bundleID < right.bundleID : order == .orderedAscending
+            }
+    }
+
+    /// Replaces the buttons of `group` with the ones it has now, in their new order.
+    public mutating func update(_ group: Group) {
+        // The order only matters within a group, so the group can move to the end.
+        all.removeAll { $0.onlyIn?.bundleID == group.app?.bundleID }
+        all += group.buttons
     }
 
     public var rawValue: String {

@@ -31,6 +31,7 @@ public final class MacHostController: HostController {
             NSWorkspace.didLaunchApplicationNotification,
             NSWorkspace.didTerminateApplicationNotification,
             NSWorkspace.didActivateApplicationNotification,
+            NSWorkspace.didDeactivateApplicationNotification,
             NSWorkspace.didHideApplicationNotification,
             NSWorkspace.didUnhideApplicationNotification,
         ]
@@ -137,6 +138,8 @@ public final class MacHostController: HostController {
     }
 
     public func status() -> ServerStatus {
+        // Each app's own `isActive` could name two apps for a moment while the user switches.
+        let frontProcessID = NSWorkspace.shared.frontmostApplication?.processIdentifier
         let apps = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular }
             .map { app in
@@ -144,7 +147,7 @@ public final class MacHostController: HostController {
                     processID: app.processIdentifier,
                     bundleID: app.bundleIdentifier,
                     name: app.localizedName ?? app.bundleIdentifier ?? "App",
-                    isActive: app.isActive,
+                    isActive: app.processIdentifier == frontProcessID,
                     isHidden: app.isHidden
                 )
             }
