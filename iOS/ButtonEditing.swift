@@ -25,7 +25,7 @@ struct AddButtonMenu: View {
     }
 
     private func newButton(onlyIn app: InstalledApp? = nil) -> CustomButton {
-        CustomButton(title: "", action: .shortcut(key: .character("a"), modifiers: [.command]), onlyIn: app)
+        CustomButton(title: "", steps: [.shortcut(key: .character("a"), modifiers: [.command])], onlyIn: app)
     }
 }
 
@@ -106,24 +106,75 @@ struct ButtonList: View {
     }
 }
 
-/// Edits one button. Changes are kept only when the user taps Save.
-struct ButtonForm: View {
-    private enum Kind: String, CaseIterable, Identifiable {
+/// A step while the user edits it. What each kind of step does is kept separately, so that switching
+/// between them loses nothing.
+private struct StepDraft: Identifiable, Hashable {
+    enum Kind: String, CaseIterable, Identifiable {
         case shortcut = "Press Shortcut"
         case app = "Open App"
         case text = "Type Text"
+        case wait = "Wait"
 
         var id: Self { self }
+
+        var symbol: String {
+            switch self {
+            case .shortcut: "command"
+            case .app: "macwindow"
+            case .text: "character.cursor.ibeam"
+            case .wait: "clock"
+            }
+        }
     }
 
+    let id = UUID()
+    var kind: Kind
+    var key = Key.character("a")
+    var modifiers: Set<Modifier> = [.command]
+    var app: InstalledApp?
+    var text = ""
+    var pressesReturn = false
+    var seconds = 1.0
+
+    init(kind: Kind) {
+        self.kind = kind
+    }
+
+    init(_ step: CustomButton.Step) {
+        switch step {
+        case .shortcut(let key, let modifiers):
+            kind = .shortcut
+            self.key = key
+            self.modifiers = modifiers
+        case .openApp(let bundleID, let name):
+            kind = .app
+            app = InstalledApp(bundleID: bundleID, name: name)
+        case .type(let text, let pressesReturn):
+            kind = .text
+            self.text = text
+            self.pressesReturn = pressesReturn
+        case .wait(let seconds):
+            kind = .wait
+            self.seconds = seconds
+        }
+    }
+
+    var step: CustomButton.Step {
+        switch kind {
+        case .shortcut: .shortcut(key: key, modifiers: modifiers)
+        case .app: .openApp(bundleID: app?.bundleID ?? "", name: app?.name ?? "")
+        case .text: .type(text: text, pressesReturn: pressesReturn)
+        case .wait: .wait(seconds: seconds)
+        }
+    }
+}
+
+/// Edits one button. Changes are kept only when the user taps Save.
+struct ButtonForm: View {
     @State private var button: CustomButton
-    @State private var kind: Kind
-    // What each kind of button does is kept separately, so that switching between them loses nothing.
-    @State private var key = Key.character("a")
-    @State private var modifiers: Set<Modifier> = [.command]
-    @State private var app: InstalledApp?
-    @State private var text = ""
-    @State private var pressesReturn = false
+    @State private var steps: [StepDraft]
+    /// The step that the user has just added, while they fill it in.
+    @State private var addedStep: StepDraft.ID?
     private let isNew: Bool
     private let onSave: (CustomButton) -> Void
 
@@ -133,29 +184,13 @@ struct ButtonForm: View {
         self.isNew = isNew
         self.onSave = onSave
         _button = State(initialValue: button)
-        switch button.action {
-        case .shortcut(let key, let modifiers):
-            _kind = State(initialValue: .shortcut)
-            _key = State(initialValue: key)
-            _modifiers = State(initialValue: modifiers)
-        case .openApp(let bundleID, let name):
-            _kind = State(initialValue: .app)
-            _app = State(initialValue: InstalledApp(bundleID: bundleID, name: name))
-        case .type(let text, let pressesReturn):
-            _kind = State(initialValue: .text)
-            _text = State(initialValue: text)
-            _pressesReturn = State(initialValue: pressesReturn)
-        }
+        _steps = State(initialValue: button.steps.map(StepDraft.init))
     }
 
     /// The button with everything the user has chosen.
     private var edited: CustomButton {
         var result = button
-        result.action = switch kind {
-        case .shortcut: .shortcut(key: key, modifiers: modifiers)
-        case .app: .openApp(bundleID: app?.bundleID ?? "", name: app?.name ?? "")
-        case .text: .type(text: text, pressesReturn: pressesReturn)
-        }
+        result.steps = steps.map(\.step)
         return result
     }
 
@@ -172,19 +207,15 @@ struct ButtonForm: View {
                     .padding(.bottom, 12)
             }
 
-            Section {
-                Picker("Action", selection: $kind) {
-                    ForEach(Kind.allCases) { Text($0.rawValue).tag($0) }
+            if steps.count == 1 {
+                Section {
+                    StepRows(draft: $steps[0], canWait: false)
+                    addStepMenu
+                } footer: {
+                    if steps[0].kind == .text { StepRows.passwordWarning }
                 }
-                switch kind {
-                case .shortcut: shortcutRows
-                case .app: appRow
-                case .text: textRows
-                }
-            } footer: {
-                if kind == .text {
-                    Text("Anyone who can use this iPhone can read the text, so don’t use it for passwords.")
-                }
+            } else {
+                stepList
             }
 
             Section {
@@ -224,6 +255,14 @@ struct ButtonForm: View {
                 .padding(.vertical, 4)
             }
         }
+        .navigationDestination(item: $addedStep) { id in
+            StepForm(draft: Binding(
+                get: { steps.first { $0.id == id } ?? StepDraft(kind: .shortcut) },
+                set: { draft in
+                    if let index = steps.firstIndex(where: { $0.id == id }) { steps[index] = draft }
+                }
+            ))
+        }
         .navigationTitle(isNew ? "New Button" : "Edit Button")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden()
@@ -241,51 +280,51 @@ struct ButtonForm: View {
         }
     }
 
-    @ViewBuilder
-    private var shortcutRows: some View {
-        HStack(spacing: 8) {
-            ForEach(Modifier.allCases, id: \.self) { modifier in
-                Toggle(modifier.symbol, isOn: Binding(
-                    get: { modifiers.contains(modifier) },
-                    set: { isOn in
-                        if isOn { modifiers.insert(modifier) } else { modifiers.remove(modifier) }
-                    }
-                ))
-                .toggleStyle(.button)
-                .buttonStyle(.bordered)
-                .frame(maxWidth: .infinity)
-                .accessibilityLabel(modifier.rawValue.capitalized)
-            }
-        }
-        Picker("Key", selection: $key) {
-            ForEach(Key.groups) { group in
-                Section(group.title) {
-                    ForEach(group.keys, id: \.self) { key in
-                        Text(key.title)
-                            .accessibilityLabel(key.spokenTitle)
-                            .tag(key)
+    private var stepList: some View {
+        Section {
+            ForEach($steps) { $draft in
+                NavigationLink {
+                    StepForm(draft: $draft)
+                } label: {
+                    Label {
+                        if draft.step.isComplete {
+                            Text(draft.step.summary)
+                                .lineLimit(1)
+                        } else {
+                            Text(draft.kind == .app ? "Choose an App" : "Enter the Text")
+                                .foregroundStyle(.red)
+                        }
+                    } icon: {
+                        Image(systemName: draft.kind.symbol)
                     }
                 }
             }
+            .onDelete { steps.remove(atOffsets: $0) }
+            .onMove { steps.move(fromOffsets: $0, toOffset: $1) }
+            addStepMenu
+        } header: {
+            Text("Steps")
+        } footer: {
+            Text("After opening an app, the Mac waits until it’s in front before the next step. To move a step, touch and hold it. To delete one, swipe left.")
         }
-        .pickerStyle(.navigationLink)
     }
 
-    private var appRow: some View {
-        NavigationLink {
-            AppPicker(selection: $app)
+    private var addStepMenu: some View {
+        Menu {
+            ForEach(StepDraft.Kind.allCases) { kind in
+                Button(kind.rawValue, systemImage: kind.symbol) {
+                    let draft = StepDraft(kind: kind)
+                    steps.append(draft)
+                    addedStep = draft.id
+                }
+            }
         } label: {
-            LabeledContent("App", value: app?.name ?? "Choose")
+            // Makes the whole row open the menu.
+            Label("Add Step", systemImage: "plus")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
         }
-    }
-
-    @ViewBuilder
-    private var textRows: some View {
-        TextField("Text", text: $text, axis: .vertical)
-            .lineLimit(1...6)
-            .autocorrectionDisabled()
-            .textInputAutocapitalization(.never)
-        Toggle("Press Return at the End", isOn: $pressesReturn)
+        .menuOrder(.fixed)
     }
 
     private func choice(isSelected: Bool, label: String, action: @escaping () -> Void, @ViewBuilder content: () -> some View) -> some View {
@@ -304,6 +343,103 @@ struct ButtonForm: View {
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// Edits one of several steps.
+private struct StepForm: View {
+    @Binding var draft: StepDraft
+
+    var body: some View {
+        Form {
+            Section {
+                StepRows(draft: $draft, canWait: true)
+            } footer: {
+                switch draft.kind {
+                case .text: StepRows.passwordWarning
+                case .wait: Text("Add this if an app isn’t ready for the next step in time.")
+                case .shortcut, .app: EmptyView()
+                }
+            }
+        }
+        .navigationTitle("Step")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The rows of a form that say what a step does.
+private struct StepRows: View {
+    static let passwordWarning = Text("Anyone who can use this iPhone can read the text, so don’t use it for passwords.")
+
+    @Binding var draft: StepDraft
+    /// Whether the step can be one that only waits. That is no use to a button without other steps.
+    let canWait: Bool
+
+    var body: some View {
+        Picker("Action", selection: $draft.kind) {
+            ForEach(StepDraft.Kind.allCases.filter { canWait || $0 != .wait || draft.kind == .wait }) {
+                Text($0.rawValue).tag($0)
+            }
+        }
+        switch draft.kind {
+        case .shortcut: shortcutRows
+        case .app: appRow
+        case .text: textRows
+        case .wait: waitRow
+        }
+    }
+
+    @ViewBuilder
+    private var shortcutRows: some View {
+        HStack(spacing: 8) {
+            ForEach(Modifier.allCases, id: \.self) { modifier in
+                Toggle(modifier.symbol, isOn: Binding(
+                    get: { draft.modifiers.contains(modifier) },
+                    set: { isOn in
+                        if isOn { draft.modifiers.insert(modifier) } else { draft.modifiers.remove(modifier) }
+                    }
+                ))
+                .toggleStyle(.button)
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel(modifier.rawValue.capitalized)
+            }
+        }
+        Picker("Key", selection: $draft.key) {
+            ForEach(Key.groups) { group in
+                Section(group.title) {
+                    ForEach(group.keys, id: \.self) { key in
+                        Text(key.title)
+                            .accessibilityLabel(key.spokenTitle)
+                            .tag(key)
+                    }
+                }
+            }
+        }
+        .pickerStyle(.navigationLink)
+    }
+
+    private var appRow: some View {
+        NavigationLink {
+            AppPicker(selection: $draft.app)
+        } label: {
+            LabeledContent("App", value: draft.app?.name ?? "Choose")
+        }
+    }
+
+    @ViewBuilder
+    private var textRows: some View {
+        TextField("Text", text: $draft.text, axis: .vertical)
+            .lineLimit(1...6)
+            .autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+        Toggle("Press Return at the End", isOn: $draft.pressesReturn)
+    }
+
+    private var waitRow: some View {
+        Stepper(value: $draft.seconds, in: CustomButton.Step.waitingTimes, step: 0.5) {
+            LabeledContent("Seconds", value: draft.seconds.formatted())
+        }
     }
 }
 

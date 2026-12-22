@@ -6,31 +6,42 @@ import Testing
 
 @Suite("Custom buttons")
 struct CustomButtonTests {
-    @Test("Each kind of button sends the command it describes")
+    @Test("Each kind of step asks for the command it describes")
     func commands() {
-        let shortcut = CustomButton(title: "A", action: .shortcut(key: .character("5"), modifiers: [.command, .shift]))
+        let shortcut = CustomButton.Step.shortcut(key: .character("5"), modifiers: [.command, .shift])
         #expect(shortcut.command == .key(.character("5"), modifiers: [.command, .shift]))
         #expect(shortcut.summary == "⇧⌘5")
-        let app = CustomButton(title: "B", action: .openApp(bundleID: "com.apple.Safari", name: "Safari"))
+        let app = CustomButton.Step.openApp(bundleID: "com.apple.Safari", name: "Safari")
         #expect(app.command == .openApp(bundleID: "com.apple.Safari"))
         #expect(app.summary == "Opens Safari")
-        #expect(CustomButton(title: "C", action: .type(text: "Hi", pressesReturn: false)).command == .type(text: "Hi"))
-        #expect(CustomButton(title: "C", action: .type(text: "Hi", pressesReturn: true)).command == .type(text: "Hi\n"))
+        #expect(CustomButton.Step.type(text: "Hi", pressesReturn: false).command == .type(text: "Hi"))
+        #expect(CustomButton.Step.type(text: "Hi", pressesReturn: true).command == .type(text: "Hi\n"))
+        #expect(CustomButton.Step.wait(seconds: 1).command == nil)
+        #expect(CustomButton.Step.wait(seconds: 1).summary == "Waits 1 second")
+
+        #expect(CustomButton(title: "A", steps: [app]).summary == "Opens Safari")
+        #expect(CustomButton(title: "A", steps: [app, shortcut]).summary == "Opens Safari, then 1 more step")
+        #expect(CustomButton(title: "A", steps: [app, shortcut, shortcut]).summary == "Opens Safari, then 2 more steps")
     }
 
-    @Test("A button needs a title and something to do")
+    @Test("A button needs a title and something to do in every step")
     func isComplete() {
-        #expect(CustomButton(title: "A", action: .shortcut(key: .space, modifiers: [])).isComplete)
-        #expect(!CustomButton(title: " \n", action: .shortcut(key: .space, modifiers: [])).isComplete)
-        #expect(!CustomButton(title: "A", action: .openApp(bundleID: "", name: "")).isComplete)
-        #expect(!CustomButton(title: "A", action: .type(text: "", pressesReturn: true)).isComplete)
+        let space = CustomButton.Step.shortcut(key: .space, modifiers: [])
+        #expect(CustomButton(title: "A", steps: [space]).isComplete)
+        #expect(!CustomButton(title: " \n", steps: [space]).isComplete)
+        #expect(!CustomButton(title: "A", steps: [.openApp(bundleID: "", name: "")]).isComplete)
+        #expect(!CustomButton(title: "A", steps: [.type(text: "", pressesReturn: true)]).isComplete)
+        #expect(!CustomButton(title: "A", steps: [space, .type(text: "", pressesReturn: true)]).isComplete)
+        #expect(CustomButton(title: "A", steps: [.wait(seconds: 1), space]).isComplete)
+        #expect(!CustomButton(title: "A", steps: [.wait(seconds: 1)]).isComplete)
+        #expect(!CustomButton(title: "A", steps: []).isComplete)
     }
 
     @Test("Buttons keep their order and contents when they are saved, and unreadable data is refused")
     func saving() throws {
         var buttons = CustomButtons(CustomButton.suggestions + [
-            CustomButton(title: "Héllo 👋", symbol: "globe", color: .pink, action: .type(text: "“Quotes”\nand lines", pressesReturn: true)),
-            CustomButton(title: "Safari", action: .openApp(bundleID: "com.apple.Safari", name: "Safari")),
+            CustomButton(title: "Héllo 👋", symbol: "globe", color: .pink, steps: [.type(text: "“Quotes”\nand lines", pressesReturn: true)]),
+            CustomButton(title: "Safari", steps: [.openApp(bundleID: "com.apple.Safari", name: "Safari")]),
         ])
         #expect(CustomButtons(rawValue: buttons.rawValue) == buttons)
 
@@ -39,7 +50,7 @@ struct CustomButtonTests {
         let count = buttons.all.count
         buttons.save(changed)
         #expect(buttons.all[1] == changed && buttons.all.count == count)
-        buttons.save(CustomButton(title: "New", action: .shortcut(key: .tab, modifiers: [])))
+        buttons.save(CustomButton(title: "New", steps: [.shortcut(key: .tab, modifiers: [])]))
         #expect(buttons.all.last?.title == "New" && buttons.all.count == count + 1)
 
         #expect(CustomButtons(rawValue: "") == nil)
@@ -49,7 +60,7 @@ struct CustomButtonTests {
     @Test("Buttons are grouped by the app they need in front, and each group keeps its own order")
     func groups() {
         func button(_ title: String, in app: InstalledApp? = nil) -> CustomButton {
-            CustomButton(title: title, action: .shortcut(key: .space, modifiers: []), onlyIn: app)
+            CustomButton(title: title, steps: [.shortcut(key: .space, modifiers: [])], onlyIn: app)
         }
         let safari = InstalledApp(bundleID: "com.apple.Safari", name: "Safari")
         let mail = InstalledApp(bundleID: "com.apple.mail", name: "Mail")
@@ -76,12 +87,13 @@ struct CustomButtonTests {
         #expect(titles() == [["A1", "A2"], ["S2", "S1", "S3"]])
     }
 
-    @Test("Buttons saved before they could belong to an app always show")
-    func savedWithoutApp() throws {
+    @Test("Buttons saved before they had steps and apps do the same thing as before, and always show")
+    func savedEarlier() throws {
         let saved = #"[{"action":{"type":{"pressesReturn":true,"text":"Hi"}},"color":"red","id":"6B0E5B0C-6D0B-4B43-8B7D-0A4B0E0C1D2E","symbol":"star","title":"Hello"}]"#
         let buttons = try #require(CustomButtons(rawValue: saved))
         #expect(buttons.groups.map(\.app) == [nil])
-        #expect(buttons.all.map(\.command) == [.type(text: "Hi\n")])
+        #expect(buttons.all.map(\.steps) == [[.type(text: "Hi", pressesReturn: true)]])
+        #expect(CustomButtons(rawValue: buttons.rawValue) == buttons)
     }
 
     @Test("The Mac reports at most one app in front")

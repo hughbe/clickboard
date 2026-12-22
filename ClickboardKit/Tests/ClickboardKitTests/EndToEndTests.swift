@@ -11,6 +11,8 @@ final class RecordingHost: HostController {
     var commands: [RemoteCommand] = []
     var currentStatus = ServerStatus(volume: 0.5, isMuted: false, runningApps: [RunningApp(processID: 10, bundleID: "com.example.notes", name: "Notes")])
     var iconRequests: [Int32] = []
+    /// Called when a command opens an app.
+    var onOpen: ((String) -> Void)?
     private var listeners: [AsyncStream<Void>.Continuation] = []
 
     func changeStatus(_ change: (inout ServerStatus) -> Void) {
@@ -26,6 +28,7 @@ final class RecordingHost: HostController {
             try await Task.sleep(for: .seconds(2))
         }
         commands.append(command)
+        if case .openApp(let bundleID) = command { onOpen?(bundleID) }
         if case .setVolume(let volume) = command {
             currentStatus.volume = volume
             listeners.forEach { $0.yield() }

@@ -24,6 +24,10 @@ struct MessageTests {
             .media(.playPause), .setVolume(0.25), .activateApp(processID: 42), .hideApp(processID: 1),
             .quitApp(processID: 7), .openApp(bundleID: "com.apple.Safari"), .power(.sleep),
             .setClipboard(item: ClipboardItem(.text("Hi")), id: 1), .getClipboard(id: 2),
+            .run(steps: [
+                .openApp(bundleID: "a", name: "A"), .wait(seconds: 0.5), .shortcut(key: .tab, modifiers: [.shift]),
+                .type(text: "Hi", pressesReturn: true),
+            ], id: 3), .stop(id: 3),
         ]
         for command in commands {
             #expect(try Message.clickboard(command).decode(RemoteCommand.self) == command)
@@ -33,6 +37,7 @@ struct MessageTests {
             .status(ServerStatus(volume: 0.5, isMuted: false, runningApps: [RunningApp(processID: 3, bundleID: nil, name: "X")])),
             .appIcons([AppIcon(processID: 3, png: Data([1, 2]))]),
             .commandFailed(message: "No"),
+            .finished(id: 1, failure: nil), .finished(id: 2, failure: "No"),
             .clipboard(.stored, id: 1), .clipboard(.failed(message: "No"), id: 2),
             .clipboard(.item(ClipboardItem(.link(URL(string: "https://example.com")!), isPrivate: true)), id: 3),
             .clipboard(.item(ClipboardItem(.picture(Data([1, 2])))), id: 4),

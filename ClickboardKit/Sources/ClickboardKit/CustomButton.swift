@@ -1,12 +1,19 @@
 import Foundation
 
-/// A button that the user made, which does one thing on the Mac.
+/// A button that the user made, which does one or more things on the Mac.
 public struct CustomButton: Codable, Sendable, Hashable, Identifiable {
-    public enum Action: Codable, Sendable, Hashable {
+    /// One of the things that a button does.
+    public enum Step: Codable, Sendable, Hashable {
         case shortcut(key: Key, modifiers: Set<Modifier>)
-        /// Opens an app. The name is kept to show while the Mac isn't connected.
+        /// Opens an app. The next step starts when the app is in front. The name is for showing to the
+        /// user.
         case openApp(bundleID: String, name: String)
         case type(text: String, pressesReturn: Bool)
+        /// Does nothing for a while, for an app that isn't ready for the next step at once.
+        case wait(seconds: Double)
+
+        /// How long a step can wait, in seconds.
+        public static let waitingTimes = 0.5...10.0
     }
 
     public enum Color: String, Codable, Sendable, Hashable, CaseIterable {
@@ -18,66 +25,87 @@ public struct CustomButton: Codable, Sendable, Hashable, Identifiable {
     /// The name of an SF Symbol.
     public var symbol: String
     public var color: Color
-    public var action: Action
+    /// What the button does, in order.
+    public var steps: [Step]
     /// The app that must be in front for the button to show, or `nil` if it always shows.
     public var onlyIn: InstalledApp?
 
     public init(
-        id: UUID = UUID(), title: String, symbol: String = "star", color: Color = .blue, action: Action,
+        id: UUID = UUID(), title: String, symbol: String = "star", color: Color = .blue, steps: [Step],
         onlyIn: InstalledApp? = nil
     ) {
         self.id = id
         self.title = title
         self.symbol = symbol
         self.color = color
-        self.action = action
+        self.steps = steps
         self.onlyIn = onlyIn
     }
 
-    /// What to send to the Mac when the user taps the button.
-    public var command: RemoteCommand {
-        switch action {
-        case .shortcut(let key, let modifiers): .key(key, modifiers: modifiers)
-        case .openApp(let bundleID, _): .openApp(bundleID: bundleID)
-        case .type(let text, let pressesReturn): .type(text: pressesReturn ? text + "\n" : text)
+    private enum CodingKeys: String, CodingKey {
+        case id, title, symbol, color, steps, onlyIn
+    }
+
+    private enum EarlierCodingKeys: String, CodingKey {
+        case action
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        symbol = try container.decode(String.self, forKey: .symbol)
+        color = try container.decode(Color.self, forKey: .color)
+        onlyIn = try container.decodeIfPresent(InstalledApp.self, forKey: .onlyIn)
+        if container.contains(.steps) {
+            steps = try container.decode([Step].self, forKey: .steps)
+        } else {
+            // Buttons used to do one thing each, and were saved with that.
+            steps = [try decoder.container(keyedBy: EarlierCodingKeys.self).decode(Step.self, forKey: .action)]
         }
     }
 
-    /// Whether the button has a title and something to do.
+    /// Whether the button has a title, and its steps do something.
     public var isComplete: Bool {
-        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        return switch action {
-        case .shortcut: true
-        case .openApp(let bundleID, _): !bundleID.isEmpty
-        case .type(let text, _): !text.isEmpty
-        }
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && steps.allSatisfy(\.isComplete)
+            && steps.contains { $0.command != nil }
     }
 
     /// A few words about what the button does, such as "⇧⌘5".
     public var summary: String {
-        switch action {
-        case .shortcut(let key, let modifiers): modifiers.sorted().map(\.symbol).joined() + key.title
-        case .openApp(_, let name): "Opens \(name)"
-        case .type(let text, _): "Types “\(text.prefix(40))”"
+        guard let first = steps.first else { return "" }
+        return switch steps.count {
+        case 1: first.summary
+        case 2: "\(first.summary), then 1 more step"
+        default: "\(first.summary), then \(steps.count - 1) more steps"
         }
     }
 
     /// Buttons to start from.
     public static var suggestions: [CustomButton] {
         [
-            CustomButton(title: "Screenshot", symbol: "camera.viewfinder", color: .teal, action: .shortcut(key: .character("5"), modifiers: [.shift, .command])),
-            CustomButton(title: "Mission Control", symbol: "rectangle.3.group", color: .purple, action: .shortcut(key: .upArrow, modifiers: [.control])),
-            CustomButton(title: "Full Screen", symbol: "arrow.up.left.and.arrow.down.right", color: .green, action: .shortcut(key: .character("f"), modifiers: [.control, .command])),
-            CustomButton(title: "Reopen Tab", symbol: "arrow.uturn.backward", color: .orange, action: .shortcut(key: .character("t"), modifiers: [.shift, .command])),
+            CustomButton(title: "Screenshot", symbol: "camera.viewfinder", color: .teal, steps: [.shortcut(key: .character("5"), modifiers: [.shift, .command])]),
+            CustomButton(title: "Mission Control", symbol: "rectangle.3.group", color: .purple, steps: [.shortcut(key: .upArrow, modifiers: [.control])]),
+            CustomButton(title: "Full Screen", symbol: "arrow.up.left.and.arrow.down.right", color: .green, steps: [.shortcut(key: .character("f"), modifiers: [.control, .command])]),
+            CustomButton(title: "Reopen Tab", symbol: "arrow.uturn.backward", color: .orange, steps: [.shortcut(key: .character("t"), modifiers: [.shift, .command])]),
             CustomButton(
-                title: "Mute in Zoom", symbol: "mic.slash", color: .red, action: .shortcut(key: .character("a"), modifiers: [.shift, .command]),
+                title: "New Note", symbol: "pencil", color: .orange,
+                steps: [.openApp(bundleID: "com.apple.Notes", name: "Notes"), .shortcut(key: .character("n"), modifiers: [.command])]
+            ),
+            CustomButton(
+                title: "Private Window", symbol: "globe", color: .blue,
+                steps: [.openApp(bundleID: "com.apple.Safari", name: "Safari"), .shortcut(key: .character("n"), modifiers: [.shift, .command])]
+            ),
+            CustomButton(
+                title: "Mute in Zoom", symbol: "mic.slash", color: .red, steps: [.shortcut(key: .character("a"), modifiers: [.shift, .command])],
                 onlyIn: InstalledApp(bundleID: "us.zoom.xos", name: "Zoom")
             ),
             CustomButton(
-                title: "Mute in Teams", symbol: "mic.slash", color: .red, action: .shortcut(key: .character("m"), modifiers: [.shift, .command]),
+                title: "Mute in Teams", symbol: "mic.slash", color: .red, steps: [.shortcut(key: .character("m"), modifiers: [.shift, .command])],
                 onlyIn: InstalledApp(bundleID: "com.microsoft.teams2", name: "Microsoft Teams")
             ),
-            CustomButton(title: "Mute in Google Meet", symbol: "mic.slash", color: .red, action: .shortcut(key: .character("d"), modifiers: [.command])),
+            CustomButton(title: "Mute in Google Meet", symbol: "mic.slash", color: .red, steps: [.shortcut(key: .character("d"), modifiers: [.command])]),
         ]
     }
 
@@ -90,6 +118,37 @@ public struct CustomButton: Codable, Sendable, Hashable, Identifiable {
         "keyboard", "terminal", "hammer", "paintbrush", "pencil", "scissors",
         "magnifyingglass", "rectangle.3.group", "arrow.up.left.and.arrow.down.right", "arrow.uturn.backward", "arrow.clockwise", "lock",
     ]
+}
+
+extension CustomButton.Step {
+    /// What to ask the Mac to do, or `nil` if the step only waits.
+    public var command: RemoteCommand? {
+        switch self {
+        case .shortcut(let key, let modifiers): .key(key, modifiers: modifiers)
+        case .openApp(let bundleID, _): .openApp(bundleID: bundleID)
+        case .type(let text, let pressesReturn): .type(text: pressesReturn ? text + "\n" : text)
+        case .wait: nil
+        }
+    }
+
+    /// Whether the user has chosen everything that the step needs.
+    public var isComplete: Bool {
+        switch self {
+        case .shortcut, .wait: true
+        case .openApp(let bundleID, _): !bundleID.isEmpty
+        case .type(let text, _): !text.isEmpty
+        }
+    }
+
+    /// A few words about what the step does, such as "⇧⌘5".
+    public var summary: String {
+        switch self {
+        case .shortcut(let key, let modifiers): modifiers.sorted().map(\.symbol).joined() + key.title
+        case .openApp(_, let name): "Opens \(name)"
+        case .type(let text, _): "Types “\(text.prefix(40))”"
+        case .wait(let seconds): "Waits \(seconds.formatted()) \(seconds == 1 ? "second" : "seconds")"
+        }
+    }
 }
 
 /// The user's buttons, in order. Save ``rawValue`` to keep them.

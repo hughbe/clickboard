@@ -6,6 +6,8 @@ struct ButtonsPage: View {
     @Environment(RemoteClient.self) private var client
     @AppStorage(SettingsKey.customButtons) private var buttons = CustomButtons()
     @State private var editor: ButtonEditor?
+    /// Whether to say which button is running. Most finish before anyone could read that.
+    @State private var showsRunningButton = false
 
     var body: some View {
         ScrollView {
@@ -16,7 +18,7 @@ struct ButtonsPage: View {
                     ContentUnavailableView {
                         Label("Your Buttons", systemImage: "command.square")
                     } description: {
-                        Text("Make buttons that press a shortcut, open an app or type text on your Mac.")
+                        Text("Make buttons that press a shortcut, open an app or type text on your Mac, or do several of these in order.")
                     } actions: {
                         AddButtonMenu { editor = .new($0) }
                             .buttonStyle(.glassProminent)
@@ -62,6 +64,18 @@ struct ButtonsPage: View {
             .padding()
             .animation(.snappy, value: client.status.frontApp?.bundleID)
         }
+        .safeAreaInset(edge: .bottom) {
+            if showsRunningButton, let button = client.runningButton {
+                RunningButtonBar(title: button.title) { client.stopRunningButton() }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy, value: showsRunningButton)
+        .task(id: client.runningButton?.id) {
+            showsRunningButton = false
+            guard client.runningButton != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            showsRunningButton = true
+        }
         .sheet(item: $editor) { editor in
             Group {
                 switch editor {
@@ -88,12 +102,36 @@ struct ButtonsPage: View {
     private func grid(_ buttons: [CustomButton]) -> some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], spacing: 12) {
             ForEach(buttons) { button in
-                CustomButtonTile(button: button) { client.send(button.command) }
+                CustomButtonTile(button: button) { client.press(button) }
+                    // The Mac carries out the steps of one button at a time.
+                    .disabled(client.runningButton != nil && button.steps.count > 1)
                     .contextMenu {
                         Button("Edit", systemImage: "pencil") { editor = .existing(button) }
                     }
             }
         }
+    }
+}
+
+/// Says which button the Mac is carrying out, and lets the user stop it.
+private struct RunningButtonBar: View {
+    let title: String
+    let onStop: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ProgressView()
+            Text("Running “\(title)”")
+                .font(.subheadline)
+                .lineLimit(1)
+            Spacer()
+            Button("Stop", action: onStop)
+                .buttonStyle(.glass)
+        }
+        .padding(12)
+        .glassEffect(in: .rect(cornerRadius: 24))
+        .padding(.horizontal)
+        .padding(.bottom, 8)
     }
 }
 
