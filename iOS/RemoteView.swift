@@ -20,8 +20,8 @@ struct RemoteView: View {
             Tab("Keyboard", systemImage: "keyboard") {
                 page { KeyboardPage() }
             }
-            Tab("Media", systemImage: "playpause") {
-                page { MediaPage() }
+            Tab("Buttons", systemImage: "command.square") {
+                page { ButtonsPage() }
             }
             Tab("Apps", systemImage: "square.grid.2x2") {
                 page { AppsPage() }

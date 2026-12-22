@@ -1,0 +1,166 @@
+import Foundation
+
+/// A button that the user made, which does one thing on the Mac.
+public struct CustomButton: Codable, Sendable, Hashable, Identifiable {
+    public enum Action: Codable, Sendable, Hashable {
+        case shortcut(key: Key, modifiers: Set<Modifier>)
+        /// Opens an app. The name is kept to show while the Mac isn't connected.
+        case openApp(bundleID: String, name: String)
+        case type(text: String, pressesReturn: Bool)
+    }
+
+    public enum Color: String, Codable, Sendable, Hashable, CaseIterable {
+        case gray, red, orange, green, teal, blue, purple, pink
+    }
+
+    public var id: UUID
+    public var title: String
+    /// The name of an SF Symbol.
+    public var symbol: String
+    public var color: Color
+    public var action: Action
+
+    public init(id: UUID = UUID(), title: String, symbol: String = "star", color: Color = .blue, action: Action) {
+        self.id = id
+        self.title = title
+        self.symbol = symbol
+        self.color = color
+        self.action = action
+    }
+
+    /// What to send to the Mac when the user taps the button.
+    public var command: RemoteCommand {
+        switch action {
+        case .shortcut(let key, let modifiers): .key(key, modifiers: modifiers)
+        case .openApp(let bundleID, _): .openApp(bundleID: bundleID)
+        case .type(let text, let pressesReturn): .type(text: pressesReturn ? text + "\n" : text)
+        }
+    }
+
+    /// Whether the button has a title and something to do.
+    public var isComplete: Bool {
+        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        return switch action {
+        case .shortcut: true
+        case .openApp(let bundleID, _): !bundleID.isEmpty
+        case .type(let text, _): !text.isEmpty
+        }
+    }
+
+    /// A few words about what the button does, such as "⇧⌘5".
+    public var summary: String {
+        switch action {
+        case .shortcut(let key, let modifiers): modifiers.sorted().map(\.symbol).joined() + key.title
+        case .openApp(_, let name): "Opens \(name)"
+        case .type(let text, _): "Types “\(text.prefix(40))”"
+        }
+    }
+
+    /// Buttons to start from.
+    public static var suggestions: [CustomButton] {
+        [
+            CustomButton(title: "Screenshot", symbol: "camera.viewfinder", color: .teal, action: .shortcut(key: .character("5"), modifiers: [.shift, .command])),
+            CustomButton(title: "Mission Control", symbol: "rectangle.3.group", color: .purple, action: .shortcut(key: .upArrow, modifiers: [.control])),
+            CustomButton(title: "Full Screen", symbol: "arrow.up.left.and.arrow.down.right", color: .green, action: .shortcut(key: .character("f"), modifiers: [.control, .command])),
+            CustomButton(title: "Reopen Tab", symbol: "arrow.uturn.backward", color: .orange, action: .shortcut(key: .character("t"), modifiers: [.shift, .command])),
+            CustomButton(title: "Mute in Zoom", symbol: "mic.slash", color: .red, action: .shortcut(key: .character("a"), modifiers: [.shift, .command])),
+            CustomButton(title: "Mute in Teams", symbol: "mic.slash", color: .red, action: .shortcut(key: .character("m"), modifiers: [.shift, .command])),
+            CustomButton(title: "Mute in Google Meet", symbol: "mic.slash", color: .red, action: .shortcut(key: .character("d"), modifiers: [.command])),
+        ]
+    }
+
+    /// The symbols that a button can have.
+    public static let symbols = [
+        "star", "heart", "bolt", "flag", "bell", "bookmark",
+        "mic.slash", "mic", "video", "video.slash", "phone.down", "speaker.slash",
+        "camera", "camera.viewfinder", "photo", "music.note", "film", "gamecontroller",
+        "globe", "envelope", "message", "calendar", "doc", "folder",
+        "keyboard", "terminal", "hammer", "paintbrush", "pencil", "scissors",
+        "magnifyingglass", "rectangle.3.group", "arrow.up.left.and.arrow.down.right", "arrow.uturn.backward", "arrow.clockwise", "lock",
+    ]
+}
+
+/// The user's buttons, in order. Save ``rawValue`` to keep them.
+public struct CustomButtons: Sendable, Hashable, RawRepresentable {
+    public var all: [CustomButton]
+
+    public init(_ all: [CustomButton] = []) {
+        self.all = all
+    }
+
+    // Without these, Swift compares the raw values, which list a shortcut's modifiers in any order.
+    public static func == (lhs: CustomButtons, rhs: CustomButtons) -> Bool { lhs.all == rhs.all }
+    public func hash(into hasher: inout Hasher) { hasher.combine(all) }
+
+    /// Changes the button with the same ID, or adds the button to the end.
+    public mutating func save(_ button: CustomButton) {
+        if let index = all.firstIndex(where: { $0.id == button.id }) {
+            all[index] = button
+        } else {
+            all.append(button)
+        }
+    }
+
+    public var rawValue: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(all)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+    }
+
+    public init?(rawValue: String) {
+        guard let all = try? JSONDecoder().decode([CustomButton].self, from: Data(rawValue.utf8)) else { return nil }
+        self.all = all
+    }
+}
+
+extension Key {
+    /// Keys that belong together in a list.
+    public struct Group: Identifiable, Sendable {
+        public var title: String
+        public var keys: [Key]
+        public var id: String { title }
+    }
+
+    /// Every key that can be used in a shortcut.
+    public static let groups = [
+        Group(title: "Letters", keys: "abcdefghijklmnopqrstuvwxyz".map { .character(String($0)) }),
+        Group(title: "Digits", keys: "0123456789".map { .character(String($0)) }),
+        Group(title: "Punctuation", keys: "-=[]\\;',./`".map { .character(String($0)) }),
+        Group(title: "Arrows and Pages", keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .home, .end, .pageUp, .pageDown]),
+        Group(title: "Other Keys", keys: [.returnKey, .space, .tab, .escape, .delete, .forwardDelete]),
+        Group(title: "Function Keys", keys: (1...12).map { .function($0) }),
+    ]
+
+    /// What the key is called, such as "Return", "A" or "F5".
+    public var title: String {
+        switch self {
+        case .returnKey: "Return"
+        case .tab: "Tab"
+        case .space: "Space"
+        case .delete: "Delete"
+        case .forwardDelete: "Forward Delete"
+        case .escape: "Escape"
+        case .leftArrow: "←"
+        case .rightArrow: "→"
+        case .upArrow: "↑"
+        case .downArrow: "↓"
+        case .home: "Home"
+        case .end: "End"
+        case .pageUp: "Page Up"
+        case .pageDown: "Page Down"
+        case .function(let number): "F\(number)"
+        case .character(let character): character.uppercased()
+        }
+    }
+
+    /// What VoiceOver says for the key.
+    public var spokenTitle: String {
+        switch self {
+        case .leftArrow: "Left Arrow"
+        case .rightArrow: "Right Arrow"
+        case .upArrow: "Up Arrow"
+        case .downArrow: "Down Arrow"
+        default: title
+        }
+    }
+}

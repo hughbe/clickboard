@@ -323,7 +323,7 @@ private final class InputSynthesizer {
         let modifiers = position.needsShift ? modifiers.union([.shift]) : modifiers
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: position.code, keyDown: down) else { continue }
-            event.flags = KeyCodes.flags(for: modifiers)
+            event.flags = KeyCodes.flags(for: key, modifiers: modifiers)
             event.post(tap: .cghidEventTap)
         }
     }
