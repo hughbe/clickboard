@@ -114,3 +114,5 @@ cd ClickboardKit && swift test
 
 The tests connect a client to a server on this Mac. The server passes commands to an object that
 records them, so running the tests doesn't move the pointer or type anything.
+
+GitHub runs these tests and builds both apps for every pull request and every change to `master`.
