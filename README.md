@@ -10,7 +10,9 @@ Clickboard turns an iPhone into a trackpad, keyboard and remote control for a Ma
 - **Shared clipboard**: on the Keyboard page, put what you copied on the iPhone on the Mac's
   clipboard, or the other way round. It copies text, links and pictures, and only when you tap a
   button.
-- **Media**: play, pause, skip tracks and set the volume.
+- **Your own buttons**: on the Buttons page, make buttons that press a shortcut, open an app or type
+  some text. Choose each button's name, icon, color and place on the page.
+- **Media**: also on the Buttons page, play, pause, skip tracks and set the volume.
 - **Apps**: switch to, hide, quit and open apps.
 - **Present**: go to the next or previous slide, point at a slide by turning the iPhone, and time
   the talk. The slide buttons press the arrow keys, which work in Keynote, PowerPoint, Google Slides

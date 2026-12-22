@@ -82,6 +82,19 @@ enum KeyCodes {
         }
     }
 
+    /// The event flags for a key and the modifiers held down with it.
+    ///
+    /// A keyboard marks some keys as if Fn were held down. macOS looks for that mark in its own
+    /// shortcuts, such as Control-Up Arrow for Mission Control.
+    static func flags(for key: Key, modifiers: Set<Modifier>) -> CGEventFlags {
+        let flags = flags(for: modifiers)
+        return switch key {
+        case .leftArrow, .rightArrow, .upArrow, .downArrow: flags.union([.maskSecondaryFn, .maskNumericPad])
+        case .home, .end, .pageUp, .pageDown, .forwardDelete, .function: flags.union(.maskSecondaryFn)
+        default: flags
+        }
+    }
+
     /// The event flags for a set of modifiers.
     static func flags(for modifiers: Set<Modifier>) -> CGEventFlags {
         var flags: CGEventFlags = []

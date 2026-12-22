@@ -1,0 +1,140 @@
+import ClickboardKit
+import SwiftUI
+
+/// Media controls, and the buttons that the user made.
+struct ButtonsPage: View {
+    @Environment(RemoteClient.self) private var client
+    @AppStorage(SettingsKey.customButtons) private var buttons = CustomButtons()
+    @State private var editor: ButtonEditor?
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                MediaControls()
+
+                if buttons.all.isEmpty {
+                    ContentUnavailableView {
+                        Label("Your Buttons", systemImage: "command.square")
+                    } description: {
+                        Text("Make buttons that press a shortcut, open an app or type text on your Mac.")
+                    } actions: {
+                        AddButtonMenu { editor = .new($0) }
+                            .buttonStyle(.glassProminent)
+                    }
+                } else {
+                    VStack(spacing: 12) {
+                        HStack {
+                            Text("Your Buttons")
+                                .font(.headline)
+                            Spacer()
+                            Button("Edit") { editor = .list }
+                                .buttonStyle(.glass)
+                        }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], spacing: 12) {
+                            ForEach(buttons.all) { button in
+                                CustomButtonTile(button: button) { client.send(button.command) }
+                                    .contextMenu {
+                                        Button("Edit", systemImage: "pencil") { editor = .existing(button) }
+                                    }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding()
+        }
+        .sheet(item: $editor) { editor in
+            Group {
+                switch editor {
+                case .list:
+                    ButtonList(buttons: $buttons)
+                case .new(let button), .existing(let button):
+                    NavigationStack {
+                        ButtonForm(button: button, isNew: editor.isNew) { buttons.save($0) }
+                    }
+                }
+            }
+            // The page is disabled while the Mac is out of reach, but editing doesn't need the Mac.
+            .environment(\.isEnabled, true)
+        }
+    }
+}
+
+/// What the sheet edits.
+private enum ButtonEditor: Identifiable {
+    case list
+    case new(CustomButton)
+    case existing(CustomButton)
+
+    var id: UUID? {
+        switch self {
+        case .list: nil
+        case .new(let button), .existing(let button): button.id
+        }
+    }
+
+    var isNew: Bool {
+        if case .new = self { true } else { false }
+    }
+}
+
+/// A button on the page, as large as the user's finger needs.
+struct CustomButtonTile: View {
+    let button: CustomButton
+    let action: () -> Void
+
+    @AppStorage(SettingsKey.haptics) private var haptics = true
+    @State private var taps = 0
+
+    var body: some View {
+        Button {
+            taps += 1
+            action()
+        } label: {
+            VStack(spacing: 8) {
+                Image(systemName: button.symbol)
+                    .font(.title2)
+                    .frame(height: 28)
+                Text(button.title.isEmpty ? "Name" : button.title)
+                    .font(.footnote.weight(.medium))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2, reservesSpace: true)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(.white)
+            .padding(10)
+            .frame(maxWidth: .infinity, minHeight: 92)
+            .background(button.color.color.gradient, in: .rect(cornerRadius: 22))
+            .contentShape(.rect(cornerRadius: 22))
+        }
+        .buttonStyle(TileStyle())
+        .sensoryFeedback(.impact(weight: .light), trigger: taps) { _, _ in haptics }
+    }
+}
+
+private struct TileStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(isEnabled ? 1 : 0.4)
+            .brightness(configuration.isPressed ? -0.1 : 0)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+extension CustomButton.Color {
+    var color: SwiftUI.Color {
+        switch self {
+        case .gray: .gray
+        case .red: .red
+        case .orange: .orange
+        case .green: .green
+        case .teal: .teal
+        case .blue: .blue
+        case .purple: .purple
+        case .pink: .pink
+        }
+    }
+}
