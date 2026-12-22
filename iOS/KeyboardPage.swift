@@ -8,6 +8,7 @@ struct KeyboardPage: View {
     @State private var recentText = ""
     @State private var modifiers: Set<Modifier> = []
     @State private var isTyping = false
+    @State private var isShowingClipboard = false
 
     private struct Shortcut: Identifiable {
         var title: String
@@ -87,9 +88,14 @@ struct KeyboardPage: View {
                     }
                 }
 
-                Menu("Function Keys", systemImage: "fn") {
-                    ForEach(1...12, id: \.self) { number in
-                        Button("F\(number)") { press(.function(number)) }
+                HStack(spacing: 8) {
+                    Button("Shared Clipboard", systemImage: "list.clipboard") {
+                        isShowingClipboard = true
+                    }
+                    Menu("Function Keys", systemImage: "fn") {
+                        ForEach(1...12, id: \.self) { number in
+                            Button("F\(number)") { press(.function(number)) }
+                        }
                     }
                 }
                 .buttonStyle(.glass)
@@ -97,6 +103,9 @@ struct KeyboardPage: View {
             .padding()
         }
         .scrollDismissesKeyboard(.interactively)
+        .sheet(isPresented: $isShowingClipboard) {
+            ClipboardView()
+        }
     }
 
     private func key(_ title: String, systemImage: String? = nil, _ key: Key) -> some View {

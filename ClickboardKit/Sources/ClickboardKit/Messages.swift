@@ -47,6 +47,11 @@ public enum RemoteCommand: Codable, Sendable, Hashable {
     case openApp(bundleID: String)
     /// Locks, sleeps, restarts or shuts down the Mac.
     case power(PowerAction)
+    /// Puts an item on the Mac's clipboard. The Mac answers with ``ServerMessage/clipboard(_:id:)``
+    /// and the same number.
+    case setClipboard(item: ClipboardItem, id: Int)
+    /// Asks for the item on the Mac's clipboard. The Mac answers in the same way.
+    case getClipboard(id: Int)
 
     enum KeyCodingKeys: String, CodingKey {
         case _0 = "key"
@@ -78,6 +83,14 @@ public enum ServerMessage: Codable, Sendable, Hashable {
     case appIcons([AppIcon])
     /// A command could not be carried out. The message is written for the user.
     case commandFailed(message: String)
+    /// The answer to a ``RemoteCommand/setClipboard(item:id:)`` or
+    /// ``RemoteCommand/getClipboard(id:)`` command.
+    case clipboard(ClipboardReply, id: Int)
+
+    enum ClipboardCodingKeys: String, CodingKey {
+        case _0 = "reply"
+        case id
+    }
 
     enum StatusCodingKeys: String, CodingKey {
         case _0 = "status"
@@ -85,6 +98,20 @@ public enum ServerMessage: Codable, Sendable, Hashable {
 
     enum AppIconsCodingKeys: String, CodingKey {
         case _0 = "icons"
+    }
+}
+
+/// What the Mac did with a clipboard command.
+public enum ClipboardReply: Codable, Sendable, Hashable {
+    /// The item from the iPhone is on the Mac's clipboard.
+    case stored
+    /// The item that was on the Mac's clipboard.
+    case item(ClipboardItem)
+    /// It didn't work. The message is written for the user.
+    case failed(message: String)
+
+    enum ItemCodingKeys: String, CodingKey {
+        case _0 = "item"
     }
 }
 

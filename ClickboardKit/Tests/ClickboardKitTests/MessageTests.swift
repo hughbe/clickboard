@@ -23,6 +23,7 @@ struct MessageTests {
             .type(text: "Héllo 👋\n"), .key(.function(5), modifiers: [.shift, .option]), .key(.escape),
             .media(.playPause), .setVolume(0.25), .activateApp(processID: 42), .hideApp(processID: 1),
             .quitApp(processID: 7), .openApp(bundleID: "com.apple.Safari"), .power(.sleep),
+            .setClipboard(item: ClipboardItem(.text("Hi")), id: 1), .getClipboard(id: 2),
         ]
         for command in commands {
             #expect(try Message.clickboard(command).decode(RemoteCommand.self) == command)
@@ -32,6 +33,9 @@ struct MessageTests {
             .status(ServerStatus(volume: 0.5, isMuted: false, runningApps: [RunningApp(processID: 3, bundleID: nil, name: "X")])),
             .appIcons([AppIcon(processID: 3, png: Data([1, 2]))]),
             .commandFailed(message: "No"),
+            .clipboard(.stored, id: 1), .clipboard(.failed(message: "No"), id: 2),
+            .clipboard(.item(ClipboardItem(.link(URL(string: "https://example.com")!), isPrivate: true)), id: 3),
+            .clipboard(.item(ClipboardItem(.picture(Data([1, 2])))), id: 4),
         ]
         for reply in replies {
             #expect(try Message.clickboard(reply).decode(ServerMessage.self) == reply)
