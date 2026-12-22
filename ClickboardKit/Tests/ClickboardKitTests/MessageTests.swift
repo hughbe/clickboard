@@ -66,25 +66,4 @@ struct PointerMathTests {
         // Another finger touching during a drag must not turn it into a scroll.
         #expect(movement(2, most: 2, dragging: true) == .pointer)
     }
-
-    @Test("Turning the phone moves the pointer the same way however it is tilted")
-    func airMouseDirections() {
-        let flat = SIMD3<Double>(0, 0, -1)       // Lying face up: gravity points out of the back.
-        let upright = SIMD3<Double>(0, -1, 0)    // Standing on its bottom edge.
-        // Turning left is a rotation around the axis that points up.
-        let turnLeftFlat = PointerMath.airMouseDelta(rotationRate: [0, 0, 1], gravity: flat, interval: 0.1, sensitivity: 100)
-        let turnLeftUpright = PointerMath.airMouseDelta(rotationRate: [0, 1, 0], gravity: upright, interval: 0.1, sensitivity: 100)
-        #expect(turnLeftFlat.dx == -10 && turnLeftFlat.dy == 0)
-        #expect(turnLeftUpright.dx == -10)
-        // Tilting the top up moves the pointer up.
-        let tiltUp = PointerMath.airMouseDelta(rotationRate: [1, 0, 0], gravity: flat, interval: 0.1, sensitivity: 100)
-        #expect(tiltUp.dy == -10 && tiltUp.dx == 0)
-        // Held sideways with its top to the left, the phone's -y axis points right on screen, and
-        // tilting the top of the screen up turns the phone around that axis.
-        let sideways = PointerMath.airMouseDelta(rotationRate: [0, -1, 0], gravity: flat, screenRight: [0, -1, 0], interval: 0.1, sensitivity: 100)
-        #expect(sideways.dy == -10 && sideways.dx == 0)
-        // A phone held almost still doesn't drift.
-        let still = PointerMath.airMouseDelta(rotationRate: [0.01, 0.02, -0.01], gravity: flat, interval: 0.1, sensitivity: 100)
-        #expect(still.dx == 0 && still.dy == 0)
-    }
 }

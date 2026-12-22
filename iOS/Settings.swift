@@ -7,6 +7,8 @@ enum SettingsKey {
     static let scrollSpeed = "scrollSpeed"
     static let naturalScrolling = "naturalScrolling"
     static let airMouseSensitivity = "airMouseSensitivity"
+    /// Points per radian. Turning the iPhone about 40° crosses a MacBook's screen.
+    static let defaultAirMouseSensitivity = 2000.0
     static let haptics = "haptics"
     static let background = "background"
 }
@@ -52,7 +54,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.trackpadSpeed) private var trackpadSpeed = 1.5
     @AppStorage(SettingsKey.scrollSpeed) private var scrollSpeed = 1.0
     @AppStorage(SettingsKey.naturalScrolling) private var naturalScrolling = true
-    @AppStorage(SettingsKey.airMouseSensitivity) private var airMouseSensitivity = 900.0
+    @AppStorage(SettingsKey.airMouseSensitivity) private var airMouseSensitivity = SettingsKey.defaultAirMouseSensitivity
     @AppStorage(SettingsKey.haptics) private var haptics = true
     @AppStorage(SettingsKey.background) private var background = Background.none
     @State private var isConfirmingForget = false
@@ -71,7 +73,7 @@ struct SettingsView: View {
                 }
                 Section {
                     LabeledContent("Sensitivity") {
-                        Slider(value: $airMouseSensitivity, in: 300...2500)
+                        Slider(value: $airMouseSensitivity, in: 500...5000)
                     }
                 } header: {
                     Text("Air Mouse")
