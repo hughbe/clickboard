@@ -16,7 +16,10 @@ let package = Package(
     targets: [
         .target(
             name: "ClickboardKit",
-            dependencies: [.product(name: "Communicate", package: "Communicate")]
+            dependencies: [
+                .product(name: "Communicate", package: "Communicate"),
+                .product(name: "CommunicateUI", package: "Communicate"),
+            ]
         ),
         .target(name: "ClickboardServer", dependencies: ["ClickboardKit"]),
         .testTarget(name: "ClickboardKitTests", dependencies: ["ClickboardKit", "ClickboardServer"]),

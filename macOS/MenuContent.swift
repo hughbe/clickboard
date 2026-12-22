@@ -1,6 +1,7 @@
 import AppKit
 import ClickboardKit
 import ClickboardServer
+import CommunicateUI
 import CoreImage.CIFilterBuiltins
 import ServiceManagement
 import SwiftUI
@@ -39,12 +40,12 @@ struct MenuContent: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            ForEach(server.pairingRequests) { request in
-                PairingCode(request: request)
+            ForEach(server.pairing.requests) { request in
+                PairingCodeView(host: server.pairing, request: request)
                     .frame(maxWidth: .infinity)
             }
 
-            if !server.pairing.devices.isEmpty {
+            if !server.pairing.trustedDevices.all.isEmpty {
                 Divider()
                 PairedDevices()
             }
@@ -76,7 +77,7 @@ struct MenuContent: View {
     }
 
     private var statusText: String {
-        let connected = server.clients.filter(\.isAuthenticated).map(\.name)
+        let connected = server.clients.map(\.name)
         if !connected.isEmpty {
             return "Controlled by \(connected.formatted(.list(type: .and)))"
         }
@@ -113,7 +114,7 @@ private struct PairedDevices: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Paired Devices")
                 .font(.subheadline.weight(.semibold))
-            ForEach(server.pairing.devices) { device in
+            ForEach(server.pairing.trustedDevices.all) { device in
                 HStack {
                     Label {
                         VStack(alignment: .leading) {

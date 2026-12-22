@@ -11,10 +11,9 @@ struct MessageTests {
 
     @Test("Messages encode as readable JSON")
     func readableJSON() throws {
-        #expect(try json(ClientMessage.command(.moveBy(dx: 4, dy: -2))) == #"{"command":{"command":{"moveBy":{"dx":4,"dy":-2}}}}"#)
-        #expect(try json(ClientMessage.command(.key(.character("c"), modifiers: [.command]))) == #"{"command":{"command":{"key":{"key":{"character":{"character":"c"}},"modifiers":["command"]}}}}"#)
-        #expect(try json(ClientMessage.pairingShare(value: Data([1, 2, 3]))) == #"{"pairingShare":{"value":"AQID"}}"#)
-        #expect(try json(ServerMessage.pairingFailed(attemptsLeft: 2)) == #"{"pairingFailed":{"attemptsLeft":2}}"#)
+        #expect(try json(RemoteCommand.moveBy(dx: 4, dy: -2)) == #"{"moveBy":{"dx":4,"dy":-2}}"#)
+        #expect(try json(RemoteCommand.key(.character("c"), modifiers: [.command])) == #"{"key":{"key":{"character":{"character":"c"}},"modifiers":["command"]}}"#)
+        #expect(try json(ServerMessage.commandFailed(message: "No")) == #"{"commandFailed":{"message":"No"}}"#)
     }
 
     @Test("Every kind of command survives a round trip")
@@ -26,16 +25,12 @@ struct MessageTests {
             .quitApp(processID: 7), .openApp(bundleID: "com.apple.Safari"), .power(.sleep),
         ]
         for command in commands {
-            let message = try Message.clickboard(ClientMessage.command(command))
-            #expect(try message.decode(ClientMessage.self) == .command(command))
-        }
-        for message in [ClientMessage.resume, .requestPairing, .pairingShare(value: Data([1])), .pairingProof(value: Data([2]))] {
-            #expect(try Message.clickboard(message).decode(ClientMessage.self) == message)
+            #expect(try Message.clickboard(command).decode(RemoteCommand.self) == command)
         }
         let replies: [ServerMessage] = [
-            .pairingRequired, .pairingShare(value: Data([3])), .pairingFailed(attemptsLeft: 1), .paired(proof: Data([4])), .welcome(installedApps: [InstalledApp(bundleID: "a", name: "A")]),
+            .welcome(installedApps: [InstalledApp(bundleID: "a", name: "A")]),
             .status(ServerStatus(volume: 0.5, isMuted: false, runningApps: [RunningApp(processID: 3, bundleID: nil, name: "X")])),
-            .appIcons([AppIcon(processID: 3, png: Data([1, 2]))]), .pairingUnavailable,
+            .appIcons([AppIcon(processID: 3, png: Data([1, 2]))]),
             .commandFailed(message: "No"),
         ]
         for reply in replies {

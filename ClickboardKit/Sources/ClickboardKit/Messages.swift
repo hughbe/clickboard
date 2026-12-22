@@ -6,12 +6,6 @@ public enum Clickboard {
     /// The Bonjour service type the server publishes: `_clickboard._tcp`.
     public static let serviceType: ServiceType = "clickboard"
 
-    /// The number of digits in a pairing code.
-    public static let pairingCodeLength = 6
-
-    /// How many codes the user can try before they have to connect again. Both sides enforce it.
-    public static let pairingAttempts = 3
-
     /// The largest message either side accepts, in bytes. Anyone on the network can connect to
     /// the Mac before pairing, so this keeps them from using up its memory.
     public static let maximumMessageSize = 4 << 20
@@ -21,31 +15,11 @@ public enum Clickboard {
     public static let urlScheme = "clickboard"
 }
 
-/// A message from the iPhone to the Mac.
-///
-/// Every message travels as one Communicate message whose content is the JSON encoding of this
-/// type, such as `{"command":{"command":{"moveBy":{"dx":4,"dy":-2}}}}`.
-public enum ClientMessage: Codable, Sendable, Hashable {
-    /// Asks to be let in without a code, because the iPhone has paired with this Mac before. The
-    /// Mac recognizes the iPhone by the identity it proved when it connected.
-    case resume
-    /// Asks the Mac to show a pairing code.
-    case requestPairing
-    /// Starts to check a code that the user typed. Holds the iPhone's `CodeExchange` share, which
-    /// says nothing about the code.
-    case pairingShare(value: Data)
-    /// Proves that the user typed the right code, in reply to the Mac's share.
-    case pairingProof(value: Data)
-    /// Controls the Mac. The Mac closes the connection if the iPhone sends a command before it
-    /// has been welcomed.
-    case command(RemoteCommand)
-
-    enum CommandCodingKeys: String, CodingKey {
-        case _0 = "command"
-    }
-}
-
 /// Something the iPhone asks the Mac to do.
+///
+/// Every command travels as one Communicate message whose content is the JSON encoding of this
+/// type, such as `{"moveBy":{"dx":4,"dy":-2}}`. The iPhone sends commands only to a Mac that it has
+/// paired with.
 public enum RemoteCommand: Codable, Sendable, Hashable {
     /// Moves the pointer by a number of points. Positive values move right and down.
     case moveBy(dx: Double, dy: Double)
@@ -92,20 +66,8 @@ public enum RemoteCommand: Codable, Sendable, Hashable {
     }
 }
 
-/// A message from the Mac to the iPhone.
+/// A message from the Mac to the iPhone, once they have paired.
 public enum ServerMessage: Codable, Sendable, Hashable {
-    /// The Mac is showing a pairing code and waiting for ``ClientMessage/pairingShare(value:)``.
-    case pairingRequired
-    /// The Mac's `CodeExchange` share, in reply to the iPhone's.
-    case pairingShare(value: Data)
-    /// The code was wrong. After the last attempt the Mac closes the connection.
-    case pairingFailed(attemptsLeft: Int)
-    /// The Mac isn't accepting new devices for now, because there have been too many wrong
-    /// codes or too many devices are waiting. The Mac then closes the connection.
-    case pairingUnavailable
-    /// The code was right. The proof shows that the Mac knows the code too. The iPhone checks it
-    /// and then remembers the Mac's identity.
-    case paired(proof: Data)
     /// The iPhone may now send commands. Lists the apps it can open.
     case welcome(installedApps: [InstalledApp])
     /// The Mac's volume and running apps. Sent after ``welcome(installedApps:)`` and whenever
@@ -123,19 +85,6 @@ public enum ServerMessage: Codable, Sendable, Hashable {
 
     enum AppIconsCodingKeys: String, CodingKey {
         case _0 = "icons"
-    }
-}
-
-/// A Mac running the Clickboard server.
-public struct ServerInfo: Sendable, Hashable {
-    /// The public key that the Mac proved to have when the iPhone connected.
-    public var identity: PublicIdentity
-    /// The Mac's name, such as "Studio".
-    public var name: String
-
-    public init(identity: PublicIdentity, name: String) {
-        self.identity = identity
-        self.name = name
     }
 }
 

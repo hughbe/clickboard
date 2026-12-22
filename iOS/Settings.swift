@@ -96,15 +96,14 @@ struct SettingsView: View {
                     }
                     Toggle("Haptic Feedback", isOn: $haptics)
                 }
-                if case .connected(let server) = client.state {
+                if case .connected(let mac) = client.state {
                     Section {
-                        Button("Forget \(server.name)", role: .destructive) {
+                        Button("Forget \(mac.name)", role: .destructive) {
                             isConfirmingForget = true
                         }
-                        .confirmationDialog("Forget \(server.name)?", isPresented: $isConfirmingForget, titleVisibility: .visible) {
+                        .confirmationDialog("Forget \(mac.name)?", isPresented: $isConfirmingForget, titleVisibility: .visible) {
                             Button("Forget", role: .destructive) {
-                                client.forgetPairing(with: server)
-                                client.disconnect()
+                                client.forget(mac)
                                 dismiss()
                             }
                         } message: {

@@ -36,39 +36,21 @@ public struct HostError: LocalizedError, Sendable {
 @Observable
 @MainActor
 public final class RemoteServer {
-    /// A phone that is connected now.
+    /// A paired phone that is connected now.
     public struct Client: Identifiable, Sendable, Hashable {
         public var id: Connection.ID
         public var name: String
-        /// The paired device this is, once the server has let the phone in.
-        public var deviceID: PairedDevice.ID?
-
-        public var isAuthenticated: Bool { deviceID != nil }
+        /// Which of the trusted devices this is.
+        public var deviceID: TrustedDevice.ID
     }
-
-    /// A phone waiting for the user to type `code` on it.
-    public struct PairingRequest: Identifiable, Sendable, Hashable {
-        public var id: Connection.ID
-        public var deviceName: String
-        public var code: String
-    }
-
-    /// How many wrong codes a phone may send before the server closes the connection.
-    public static let pairingAttempts = Clickboard.pairingAttempts
-    /// How many wrong codes the server accepts from all phones together within
-    /// ``wrongCodePeriod``. After that it stops pairing for a while, so that a program on the
-    /// network can't reconnect and guess until it finds a code.
-    public static let wrongCodeLimit = 10
-    public static let wrongCodePeriod = Duration.seconds(600)
-    /// How many phones may wait for a code at once.
-    public static let pairingRequestLimit = 3
 
     /// The name that phones show for this Mac.
     public let name: String
-    public let pairing: PairingStore
+    /// Lets in the phones that have paired, and has the codes to show for new ones.
+    public let pairing: PairingHost
     public private(set) var listenerState: Communicator.ListenerState?
+    /// The paired phones that are connected now.
     public private(set) var clients: [Client] = []
-    public private(set) var pairingRequests: [PairingRequest] = []
 
     private let identity: DeviceIdentity
     private let host: any HostController
@@ -78,7 +60,6 @@ public final class RemoteServer {
     /// Counts calls to start and stop, so that a listener that was stopped can't change the
     /// state of one that started after it.
     private var listenerRun = 0
-    private var wrongCodes: [ContinuousClock.Instant] = []
     /// The task serving each connection, for closing one early.
     private var sessions: [Connection.ID: Task<Void, any Error>] = [:]
 
@@ -89,21 +70,21 @@ public final class RemoteServer {
     ///   - identity: The key that phones recognize this Mac by. Use the same one each time, or
     ///     phones have to pair again.
     ///   - host: What carries out commands.
-    ///   - pairing: The phones that have paired.
+    ///   - trustedDevices: The phones that have paired.
     ///   - port: The TCP port to listen on. Defaults to one the system picks.
     ///   - advertise: Whether to publish the service with Bonjour.
     public init(
         name: String,
         identity: DeviceIdentity,
         host: any HostController,
-        pairing: PairingStore,
+        trustedDevices: TrustedDevices,
         port: UInt16? = nil,
         advertise: Bool = true
     ) {
         self.name = name
         self.identity = identity
         self.host = host
-        self.pairing = pairing
+        pairing = PairingHost(trustedDevices: trustedDevices)
         self.port = port
         self.advertise = advertise
     }
@@ -151,8 +132,8 @@ public final class RemoteServer {
     }
 
     /// Forgets a paired phone and closes its connection if it is connected now.
-    public func forget(_ device: PairedDevice) {
-        pairing.remove(device)
+    public func forget(_ device: TrustedDevice) {
+        pairing.trustedDevices.remove(device)
         for client in clients where client.deviceID == device.id {
             sessions[client.id]?.cancel()
         }
@@ -178,9 +159,10 @@ public final class RemoteServer {
     }
 
     private func serve(_ connection: Connection) async throws {
-        let phone = try await connection.opened()
-        var client = Client(id: connection.id, name: String(phone.name.prefix(64)))
-        clients.append(client)
+        let device = try await pairing.admit(connection)
+        // The user may have forgotten the phone while it was being let in.
+        guard pairing.trustedDevices.contains(device.identity) else { return }
+        clients.append(Client(id: connection.id, name: device.name, deviceID: device.id))
         var statusUpdates: Task<Void, Never>?
         var heldButtons: Set<MouseButton> = []
         defer {
@@ -190,66 +172,22 @@ public final class RemoteServer {
                 Task { try? await host.perform(.mouse(button: button, action: .release)) }
             }
             clients.removeAll { $0.id == connection.id }
-            pairingRequests.removeAll { $0.id == connection.id }
         }
 
-        var attemptsLeft = Self.pairingAttempts
-        var proof: CodeExchange.Proof?
+        statusUpdates = try await welcome(connection)
         for try await message in connection.messages {
-            guard let decoded = try? message.decode(ClientMessage.self) else { continue }
-            switch decoded {
-            case .resume:
-                guard !client.isAuthenticated else { continue }
-                if let device = pairing.recognize(phone.identity, name: client.name) {
-                    client.deviceID = device.id
-                    update(client)
-                    statusUpdates = try await welcome(connection)
-                } else {
-                    guard try await requestPairing(on: connection, from: client) else { return }
-                }
-            case .requestPairing:
-                guard !client.isAuthenticated else { continue }
-                guard try await requestPairing(on: connection, from: client) else { return }
-            case .pairingShare(let share):
-                guard let request = pairingRequests.first(where: { $0.id == connection.id }) else { continue }
-                guard attemptsLeft > 0 else { return }
-                // Count the attempt now. A phone that hangs up or starts again before it sends
-                // its proof may have used this one to test a guess.
-                attemptsLeft -= 1
-                wrongCodes.append(.now)
-                let exchange = try await connection.codeExchange(code: request.code, role: .showsCode)
-                proof = try exchange.proof(for: share)
-                try await connection.send(.clickboard(ServerMessage.pairingShare(value: exchange.share)))
-            case .pairingProof(let value):
-                guard let checking = proof else { continue }
-                proof = nil
-                guard checking.matches(value) else {
-                    try await connection.send(.clickboard(ServerMessage.pairingFailed(attemptsLeft: attemptsLeft)))
-                    if attemptsLeft == 0 { return }
-                    continue
-                }
-                // The attempt that was counted turned out to be right.
-                if !wrongCodes.isEmpty { wrongCodes.removeLast() }
-                pairingRequests.removeAll { $0.id == connection.id }
-                client.deviceID = pairing.add(name: client.name, identity: phone.identity).id
-                update(client)
-                try await connection.send(.clickboard(ServerMessage.paired(proof: checking.value)))
-                statusUpdates = try await welcome(connection)
-            case .command(let command):
-                // A phone that sends commands before pairing is not a Clickboard app.
-                guard client.isAuthenticated else { return }
-                switch command {
-                case .mouse(let button, .press): heldButtons.insert(button)
-                case .mouse(let button, .release): heldButtons.remove(button)
-                default: break
-                }
-                switch command {
-                case .openApp, .activateApp:
-                    // Opening an app can take seconds. The pointer must keep moving meanwhile.
-                    Task { await perform(command, for: connection) }
-                default:
-                    await perform(command, for: connection)
-                }
+            guard let command = try? message.decode(RemoteCommand.self) else { continue }
+            switch command {
+            case .mouse(let button, .press): heldButtons.insert(button)
+            case .mouse(let button, .release): heldButtons.remove(button)
+            default: break
+            }
+            switch command {
+            case .openApp, .activateApp:
+                // Opening an app can take seconds. The pointer must keep moving meanwhile.
+                Task { await perform(command, for: connection) }
+            default:
+                await perform(command, for: connection)
             }
         }
     }
@@ -261,22 +199,6 @@ public final class RemoteServer {
         } catch {
             try? await connection.send(.clickboard(ServerMessage.commandFailed(message: error.localizedDescription)))
         }
-    }
-
-    /// Shows a code for the phone's user to type.
-    ///
-    /// - Returns: Whether the phone may pair. If not, the connection should be closed.
-    private func requestPairing(on connection: Connection, from client: Client) async throws -> Bool {
-        if !pairingRequests.contains(where: { $0.id == connection.id }) {
-            wrongCodes.removeAll { ContinuousClock.now - $0 > Self.wrongCodePeriod }
-            guard wrongCodes.count < Self.wrongCodeLimit, pairingRequests.count < Self.pairingRequestLimit else {
-                try await connection.send(.clickboard(ServerMessage.pairingUnavailable))
-                return false
-            }
-            pairingRequests.append(PairingRequest(id: connection.id, deviceName: client.name, code: PairingStore.makeCode()))
-        }
-        try await connection.send(.clickboard(ServerMessage.pairingRequired))
-        return true
     }
 
     /// Tells the phone it may send commands, then sends the status whenever it changes.
@@ -311,12 +233,6 @@ public final class RemoteServer {
         }
         if !icons.isEmpty {
             try await connection.send(.clickboard(ServerMessage.appIcons(icons)))
-        }
-    }
-
-    private func update(_ client: Client) {
-        if let index = clients.firstIndex(where: { $0.id == client.id }) {
-            clients[index] = client
         }
     }
 }
