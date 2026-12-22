@@ -28,6 +28,7 @@ struct ScreenView: View {
         .background(.black)
         .preferredColorScheme(.dark)
         .keepsScreenOn()
+        .sendsAttachedKeyboard()
         .task(id: Session(isActive: client.isConnected && scenePhase != .background, attempt: attempt)) {
             guard client.isConnected, scenePhase != .background else { return }
             await player.run(with: client)
@@ -95,13 +96,7 @@ struct ScreenView: View {
                     }
                 }
             }
-            KeyInputField(isFocused: $isTyping) { input in
-                switch input {
-                case .text(let text): client.send(.type(text: text))
-                case .returnKey: client.send(.key(.returnKey))
-                case .delete: client.send(.key(.delete))
-                }
-            }
+            KeyInputField(isFocused: $isTyping) { client.type($0) }
             .frame(width: 44, height: 44)
             .overlay {
                 Image(systemName: isTyping ? "keyboard.chevron.compact.down" : "keyboard")

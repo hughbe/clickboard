@@ -42,6 +42,7 @@ struct PresentView: View {
         // A dark screen doesn't light up the presenter's face in a dark room.
         .preferredColorScheme(.dark)
         .keepsScreenOn()
+        .sendsAttachedKeyboard()
     }
 }
 

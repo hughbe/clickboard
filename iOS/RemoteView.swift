@@ -22,6 +22,7 @@ struct RemoteView: View {
             }
         }
         .preferredColorScheme(background.colorScheme)
+        .sendsAttachedKeyboard()
         .sheet(isPresented: $isShowingSettings) {
             SettingsView()
         }

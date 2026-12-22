@@ -154,6 +154,11 @@ struct KeyboardPage: View {
         case .delete:
             press(.delete)
             recentText = String(recentText.dropLast())
+        case .key(let key, let held):
+            // The modifiers on screen work together with the ones on the attached keyboard.
+            modifiers.formUnion(held)
+            press(key)
+            recentText = ""
         case .text(let text) where modifiers.isEmpty:
             client.send(.type(text: text))
             recentText = String((recentText + text).suffix(60))
