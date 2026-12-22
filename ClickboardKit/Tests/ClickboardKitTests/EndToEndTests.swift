@@ -239,6 +239,36 @@ struct EndToEndTests {
         client.disconnect()
     }
 
+    @Test("The phone can forget a Mac that it isn't connected to, and the change is saved")
+    func forgetAbsentMac() async throws {
+        let suite = "ClickboardTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let macs = TrustedDevices(defaults: defaults)
+        func mac(_ name: String, pairedAt: Double, lastConnectedAt: Double?) -> TrustedDevice {
+            TrustedDevice(
+                identity: DeviceIdentity().publicIdentity, name: name, pairedAt: Date(timeIntervalSince1970: pairedAt),
+                lastConnectedAt: lastConnectedAt.map(Date.init(timeIntervalSince1970:))
+            )
+        }
+        let old = macs.add(mac("Mac", pairedAt: 100, lastConnectedAt: 200))
+        macs.add(mac("Never used", pairedAt: 300, lastConnectedAt: nil))
+        // The same name as the old one.
+        macs.add(mac("Mac", pairedAt: 50, lastConnectedAt: 400))
+        #expect(macs.mostRecentFirst.map(\.pairedAt.timeIntervalSince1970) == [50, 300, 100])
+
+        let port = try await startServer()
+        defer { server.stop() }
+        let client = RemoteClient(name: "Phone", identity: { [phone = DeviceIdentity()] in phone }, trustedMacs: macs, defaults: nil)
+        client.pairing.submit(try await requestCode(client, port: port))
+        await eventually { client.isConnected }
+        client.forget(old)
+        #expect(client.isConnected)
+        client.disconnect()
+        #expect(!macs.contains(old.identity) && macs.all.count == 3)
+        #expect(TrustedDevices(defaults: defaults).all.map(\.identity) == macs.all.map(\.identity))
+    }
+
     @Test("Forgetting a connected phone disconnects it and leaves the server running")
     func forgetWhileConnected() async throws {
         let port = try await startServer()

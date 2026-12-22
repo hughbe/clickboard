@@ -13,7 +13,7 @@ enum Phone {
     /// The Macs that this iPhone has paired with, as saved now, starting with the one that the remote
     /// last connected to.
     static var recentMacs: [TrustedDevice] {
-        TrustedDevices(defaults: .shared).all.sorted { ($0.lastConnectedAt ?? $0.pairedAt) > ($1.lastConnectedAt ?? $1.pairedAt) }
+        TrustedDevices(defaults: .shared).mostRecentFirst
     }
 
     /// The name that Macs show for this iPhone.
