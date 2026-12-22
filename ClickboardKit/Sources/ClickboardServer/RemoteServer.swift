@@ -26,6 +26,10 @@ public protocol HostController: AnyObject {
     ///
     /// - Throws: An error whose description is shown to the user on the phone.
     func setClipboard(_ item: ClipboardItem) throws
+    /// Starts capturing a display, or the main one if `display` is `nil` or no longer connected.
+    ///
+    /// - Throws: An error whose description is shown to the user on the phone.
+    func captureScreen(_ display: UInt32?) async throws -> ScreenCapture
     /// The folder to save files from phones in.
     var filesFolder: URL { get }
     /// A stream that yields whenever ``status()`` may have changed.
@@ -61,6 +65,8 @@ public final class RemoteServer {
     public private(set) var listenerState: Communicator.HostingState?
     /// The paired phones that are connected now.
     public private(set) var clients: [Client] = []
+    /// The paired phones that are showing this Mac's screen now.
+    public private(set) var screenViewers: [Client] = []
 
     private let identity: DeviceIdentity
     private let host: any HostController
@@ -215,6 +221,7 @@ public final class RemoteServer {
         switch purpose {
         case .remote: try await serveRemote(connection, for: device)
         case .task: try await serveTask(connection)
+        case .screen: try await serveScreen(connection, for: device)
         }
     }
 
@@ -322,6 +329,34 @@ public final class RemoteServer {
                 } catch {
                     try await fail(id, error)
                 }
+            default:
+                continue
+            }
+        }
+    }
+
+    /// Sends video of the screen until the phone disconnects.
+    private func serveScreen(_ connection: Connection, for device: TrustedDevice) async throws {
+        // The phone may have connected again before this Mac noticed that it had gone.
+        for viewer in screenViewers where viewer.deviceID == device.id {
+            sessions[viewer.id]?.task.cancel()
+        }
+        let sender = ScreenSender { try await connection.send($0) }
+        defer {
+            sender.stop()
+            screenViewers.removeAll { $0.id == connection.id }
+        }
+        for try await message in connection.messages {
+            switch try? message.decode(RemoteCommand.self) {
+            case .showScreen(let display):
+                if !screenViewers.contains(where: { $0.id == connection.id }) {
+                    screenViewers.append(Client(id: connection.id, name: device.name, deviceID: device.id))
+                }
+                sender.start { [host] in try await host.captureScreen(display) } onEnd: {
+                    self.screenViewers.removeAll { $0.id == connection.id }
+                }
+            case .screenShown(let frame):
+                sender.phoneShowed(frame)
             default:
                 continue
             }

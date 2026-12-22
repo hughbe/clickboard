@@ -128,6 +128,14 @@ public final class MacTask {
     static func open(
         to mac: TrustedDevice, trustedMacs: TrustedDevices, within timeout: Duration = .seconds(8), dial: () -> Connection
     ) async throws -> MacTask {
+        MacTask(try await connect(to: mac, for: .task, trustedMacs: trustedMacs, within: timeout, dial: dial), macName: mac.name)
+    }
+
+    /// Opens a connection for `purpose` and checks that it reached `mac`. Never asks the user for a code.
+    static func connect(
+        to mac: TrustedDevice, for purpose: ConnectionPurpose, trustedMacs: TrustedDevices, within timeout: Duration = .seconds(8),
+        dial: () -> Connection
+    ) async throws -> Connection {
         let connection = dial()
         do {
             try await withThrowingTaskGroup(of: Void.self) { group in
@@ -137,7 +145,7 @@ public final class MacTask {
                         throw MacTaskError("A different device answered instead of \(mac.name).")
                     }
                     try await connection.pair(using: trustedMacs) { _ in throw PairingError.notTrusted }
-                    try await connection.send(.clickboard(RemoteCommand.begin(purpose: .task)))
+                    try await connection.send(.clickboard(RemoteCommand.begin(purpose: purpose)))
                 }
                 group.addTask {
                     // A connection that waits before it was ever ready can't reach the Mac.
@@ -161,7 +169,7 @@ public final class MacTask {
             default: MacTaskError("Clickboard couldn’t connect to \(mac.name). Check that Clickboard is running on the Mac and that both devices are on the same network.")
             }
         }
-        return MacTask(connection, macName: mac.name)
+        return connection
     }
 
     /// Says goodbye to the Mac. If a button is running, the Mac stops before its next step.

@@ -44,4 +44,19 @@ public enum PointerMath {
         // One finger left after scrolling is about to lift too, so it must not move the pointer.
         return fingers > 1 ? .scroll : nil
     }
+
+    /// What two fingers on a surface that can zoom are doing.
+    public enum TwoFingerGesture: Sendable {
+        case scroll, zoom
+    }
+
+    /// Decides whether two fingers scroll or zoom, or returns `nil` until they have moved far enough to tell.
+    ///
+    /// - Parameters:
+    ///   - spreadChange: How much further apart the fingers are than when both touched, in points.
+    ///   - distance: How far the point between them has moved in that time, in points.
+    public static func twoFingerGesture(spreadChange: Double, distance: Double) -> TwoFingerGesture? {
+        if abs(spreadChange) > 16, abs(spreadChange) > distance { return .zoom }
+        return distance > 12 ? .scroll : nil
+    }
 }

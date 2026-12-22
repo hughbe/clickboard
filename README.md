@@ -4,6 +4,8 @@ Clickboard turns an iPhone into a trackpad, keyboard and remote control for a Ma
 
 - **Trackpad**: move the pointer, tap to click, tap with two fingers to right-click, drag two
   fingers to scroll, and touch and hold to drag.
+- **See the Mac's screen**: on the Trackpad page, tap **Show Screen** for a live picture of the Mac that
+  also works as a trackpad.
 - **Air mouse**: hold the pad and point the iPhone to move the pointer. The experimental Table
   mode follows the iPhone as you slide it on a table, in short, quick strokes.
 - **Keyboard**: type with the iPhone's keyboard, press keys it lacks, and use shortcuts.
@@ -79,6 +81,19 @@ The iPhone connects to the Mac that it last used, and has to be unlocked. If a b
 one app is in front, that app has to be in front here too. If a button doesn't work, its control shows
 a warning triangle until the button works again or you open Clickboard.
 
+## See the Mac's screen
+
+Tap **Show Screen** on the Trackpad page. Drag anywhere on the picture to move the pointer and tap to
+click, as on the trackpad. Pinch to zoom in, and the picture then follows the pointer. The keyboard
+button types on the Mac. If the Mac has several displays, another button switches between them.
+
+The first time, macOS asks whether Clickboard Server can record the screen. Allow it in System Settings,
+under **Privacy & Security > Screen & System Audio Recording**. macOS may ask you to quit Clickboard and
+open it again. It may also ask again from time to time.
+
+While an iPhone shows the screen, Clickboard's menu on the Mac names it. The Mac stops capturing when
+you close the picture, or five seconds after the iPhone stops answering. The picture has no sound.
+
 ## Share to your Mac
 
 Pair the iPhone with the Mac in the app first. Then tap the share button in another app, such as Photos,
@@ -139,6 +154,14 @@ remote's connection, and the Mac sends only answers on it. To send a file, the i
 to a temporary folder, moves the finished file to Downloads and answers with `fileReceived`. It never
 replaces a file that is already there. To open a link, the iPhone sends `openLink`, and the Mac answers
 with `finished`. The Mac opens only `http` and `https` links.
+
+The screen also has a connection of its own, which begins with the purpose `screen`, so that a large
+frame doesn't hold up the pointer. The iPhone sends `showScreen`, with a display's number if the user
+chose one. The Mac answers with `screen`, which lists the displays, or with `screenFailed`. It then sends
+each frame as a message of the type `public.data` with HEVC video, up to 30 times a second and only when
+the screen changes. `VideoPacket` describes the format. The iPhone confirms each frame with
+`screenShown`. At most three frames can be unconfirmed, and after that the Mac waits and continues with
+the newest one.
 
 If the connection drops, the iPhone connects to the same Mac again without a code. It keeps trying for
 a few minutes, and it discards what the user does in the meantime, because a click that arrives late

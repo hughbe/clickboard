@@ -67,6 +67,13 @@ public enum RemoteCommand: Codable, Sendable, Hashable {
     /// Opens a web link in the Mac's default browser. The Mac answers with
     /// ``ServerMessage/finished(id:failure:)`` and the same number. It refuses links of other kinds.
     case openLink(url: URL, id: Int)
+    /// Asks for live video of a display, or of the main one if `display` is `nil`. The Mac answers with
+    /// ``ServerMessage/screen(displays:showing:)`` and then sends a ``VideoPacket`` for each frame, or
+    /// answers with ``ServerMessage/screenFailed(message:)``. A new command replaces the last one.
+    case showScreen(display: UInt32? = nil)
+    /// Says that the phone has shown a frame, or an earlier one if they arrived together. The Mac waits
+    /// for these, so that frames don't queue up on a slow network.
+    case screenShown(frame: UInt32)
 
     enum KeyCodingKeys: String, CodingKey {
         case _0 = "key"
@@ -94,6 +101,8 @@ public enum ConnectionPurpose: String, Codable, Sendable, Hashable {
     /// One task, such as sending a file. The Mac sends only answers, and the phone's other
     /// connections stay open.
     case task
+    /// Live video of the Mac's screen. Each phone has one of these at a time.
+    case screen
 }
 
 /// A message from the Mac to the iPhone, once they have paired.
@@ -118,6 +127,10 @@ public enum ServerMessage: Codable, Sendable, Hashable {
     /// The answer to a ``RemoteCommand/setClipboard(item:id:)`` or
     /// ``RemoteCommand/getClipboard(id:)`` command.
     case clipboard(ClipboardReply, id: Int)
+    /// The Mac's displays, and the one that the next frames show.
+    case screen(displays: [MacDisplay], showing: UInt32)
+    /// The Mac can't show its screen, or has stopped. The message is written for the user.
+    case screenFailed(message: String)
 
     enum ClipboardCodingKeys: String, CodingKey {
         case _0 = "reply"
@@ -210,6 +223,17 @@ public struct InstalledApp: Codable, Sendable, Hashable, Identifiable {
 
     public init(bundleID: String, name: String) {
         self.bundleID = bundleID
+        self.name = name
+    }
+}
+
+/// A display that is connected to the Mac.
+public struct MacDisplay: Codable, Sendable, Hashable, Identifiable {
+    public var id: UInt32
+    public var name: String
+
+    public init(id: UInt32, name: String) {
+        self.id = id
         self.name = name
     }
 }
