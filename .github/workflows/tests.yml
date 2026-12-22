@@ -14,10 +14,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  package:
-    name: Package tests
+  # One job does everything, because GitHub has few Macs and each job waits for its own.
+  mac:
+    name: Tests and apps
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,28 +28,19 @@ jobs:
           sw_vers
           xcodebuild -version
           swift --version
-      - name: Test
+      - name: Test the package
         working-directory: ClickboardKit
         run: swift test
-
-  apps:
-    name: Build ${{ matrix.scheme }}
-    runs-on: macos-26
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - scheme: Clickboard
-            destination: generic/platform=iOS
-          - scheme: Clickboard Server
-            destination: generic/platform=macOS
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Build
+      # The apps are built even if an earlier step failed, so that one run shows every problem.
+      - name: Build the iPhone app
+        if: ${{ !cancelled() }}
         run: >
-          xcodebuild build -project Clickboard.xcodeproj -scheme '${{ matrix.scheme }}'
-          -destination '${{ matrix.destination }}' -derivedDataPath build -quiet
+          xcodebuild build -project Clickboard.xcodeproj -scheme Clickboard
+          -destination generic/platform=iOS -derivedDataPath build -quiet
+          CODE_SIGNING_ALLOWED=NO
+      - name: Build the Mac app
+        if: ${{ !cancelled() }}
+        run: >
+          xcodebuild build -project Clickboard.xcodeproj -scheme 'Clickboard Server'
+          -destination generic/platform=macOS -derivedDataPath build -quiet
           CODE_SIGNING_ALLOWED=NO
