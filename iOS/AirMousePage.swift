@@ -5,12 +5,12 @@ import SwiftUI
 /// Moves the pointer by pointing the iPhone, while a finger holds the pad.
 struct AirMousePage: View {
     @Environment(RemoteClient.self) private var client
-    @AppStorage(SettingsKey.airMouseSensitivity) private var sensitivity = 900.0
+    @AppStorage(SettingsKey.airMouseSensitivity) private var sensitivity = SettingsKey.defaultAirMouseSensitivity
     @State private var isPointing = false
 
     var body: some View {
         VStack(spacing: 12) {
-            if MotionSample.isAvailable {
+            if MotionSensor.isAvailable {
                 PressButton(title: isPointing ? "Pointing" : "Hold and Point") { pressed in
                     isPointing = pressed
                 }
@@ -29,22 +29,19 @@ struct AirMousePage: View {
             MouseButtons()
         }
         .padding()
-        .task(id: isPointing) {
-            guard isPointing else { return }
-            let screenRight = Self.currentScreenRight
-            var last: TimeInterval?
-            for await sample in MotionSample.updates() {
-                defer { last = sample.timestamp }
-                guard let last else { continue }
-                let delta = PointerMath.airMouseDelta(
-                    rotationRate: sample.rotationRate,
-                    gravity: sample.gravity,
-                    screenRight: screenRight,
-                    interval: sample.timestamp - last,
+        .task {
+            guard MotionSensor.isAvailable else { return }
+            // The sensors run for as long as the page is visible, because they take a moment to
+            // start and the pointer should follow as soon as the pad is held.
+            var airMouse = AirMouse()
+            for await reading in MotionSensor.readings() {
+                let movement = airMouse.movement(
+                    for: reading,
+                    screenRight: Self.currentScreenRight,
                     sensitivity: sensitivity
                 )
-                if delta != (0, 0) {
-                    client.send(.moveBy(dx: delta.dx, dy: delta.dy))
+                if isPointing, movement != (0, 0) {
+                    client.send(.moveBy(dx: movement.dx, dy: movement.dy))
                 }
             }
         }
@@ -63,24 +60,20 @@ struct AirMousePage: View {
     }
 }
 
-/// One reading of how the iPhone is turning.
-struct MotionSample: Sendable {
-    var timestamp: TimeInterval
-    /// Radians per second around the phone's axes.
-    var rotationRate: SIMD3<Double>
-    var gravity: SIMD3<Double>
-
+/// The iPhone's gyroscope and accelerometer, combined by Core Motion.
+@MainActor
+enum MotionSensor {
     private static let manager = CMMotionManager()
 
     static var isAvailable: Bool { manager.isDeviceMotionAvailable }
 
     /// Readings 60 times a second, until the consuming task is cancelled.
-    static func updates() -> AsyncStream<MotionSample> {
-        AsyncStream(bufferingPolicy: .bufferingNewest(4)) { continuation in
+    static func readings() -> AsyncStream<AirMouse.Reading> {
+        AsyncStream { continuation in
             manager.deviceMotionUpdateInterval = 1 / 60
             manager.startDeviceMotionUpdates(to: .main) { motion, _ in
                 guard let motion else { return }
-                continuation.yield(MotionSample(
+                continuation.yield(AirMouse.Reading(
                     timestamp: motion.timestamp,
                     rotationRate: [motion.rotationRate.x, motion.rotationRate.y, motion.rotationRate.z],
                     gravity: [motion.gravity.x, motion.gravity.y, motion.gravity.z]

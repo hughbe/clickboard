@@ -269,6 +269,34 @@ struct EndToEndTests {
         await eventually { server.clients.isEmpty }
     }
 
+    @Test("Turning the phone moves the Mac's pointer by the same angle, and a click lands after the movement")
+    func airMouse() async throws {
+        let port = try await startServer()
+        defer { server.stop() }
+        let client = await pairedClient(port: port)
+        var airMouse = AirMouse()
+        // Turn 30° to the right and back up by 10°, at the rate that a real phone reports.
+        let hold = SimulatedPhone.Hold(raised: 25, rolled: 15)
+        let across = SimulatedPhone.turn(hold, by: -30, around: [0, 0, 1], duration: 0.5)
+        let up = SimulatedPhone.turn(hold, by: 10, around: hold.levelRight, duration: 0.5)
+        for (offset, samples) in [(0.0, across), (100, up)] {
+            for sample in samples {
+                let reading = AirMouse.Reading(timestamp: offset + sample.time, rotationRate: sample.rotationRate, gravity: sample.gravity)
+                let movement = airMouse.movement(for: reading, sensitivity: AirMouseTests.sensitivity)
+                client.send(.moveBy(dx: movement.dx, dy: movement.dy))
+                try await Task.sleep(for: .seconds(1.0 / 60))
+            }
+        }
+        client.send(.mouse(button: .left, action: .click))
+        await eventually { host.commands.last == .mouse(button: .left, action: .click) }
+
+        var position = SIMD2<Double>.zero
+        for case .moveBy(let dx, let dy) in host.commands { position += [dx, dy] }
+        #expect(abs(position.x - 300) < 3)
+        #expect(abs(position.y + 100) < 1)
+        client.disconnect()
+    }
+
     @Test("The pointer keeps moving while an app opens")
     func slowApp() async throws {
         let port = try await startServer()
