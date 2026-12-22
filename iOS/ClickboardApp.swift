@@ -5,30 +5,71 @@ import SwiftUI
 struct ClickboardApp: App {
     @State private var client = RemoteClient(name: UIDevice.current.name)
     @State private var link: ConnectionLink?
+    /// The link that the user agreed to follow, until the sheet that asked has closed.
+    @State private var acceptedLink: ConnectionLink?
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(client)
                 .onOpenURL { link = ConnectionLink($0) }
-                // Any web page can contain such a link, so ask before connecting.
-                .alert(
-                    "Connect to \(link?.name ?? "this Mac")?",
-                    isPresented: Binding(get: { link != nil }, set: { if !$0 { link = nil } }),
-                    presenting: link
-                ) { link in
-                    Button("Connect") { client.connect(host: link.host, port: link.port, name: link.name) }
-                    Button("Cancel", role: .cancel) {}
-                } message: { link in
-                    Text("The link leads to \(link.host). Only connect if you scanned the code on your own Mac.")
+                // Any web page can contain such a link, so ask before connecting. Connecting waits until the
+                // sheet has closed, because iOS can't open the sheet for the pairing code before that.
+                .sheet(item: $link, onDismiss: connectToAcceptedLink) { link in
+                    LinkView(link: link) { acceptedLink = link }
+                        .presentationDetents([.medium])
                 }
         }
+    }
+
+    private func connectToAcceptedLink() {
+        guard let link = acceptedLink else { return }
+        acceptedLink = nil
+        client.connect(host: link.host, port: link.port, name: link.name)
+    }
+}
+
+/// Asks whether to connect to the Mac that a link leads to.
+private struct LinkView: View {
+    let link: ConnectionLink
+    let onAccept: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Spacer()
+            Image(systemName: "desktopcomputer")
+                .font(.system(size: 48))
+                .foregroundStyle(.tint)
+            Text("Connect to \(link.name)?")
+                .font(.title2.bold())
+            Text("The link leads to \(link.host). Only connect if you scanned the code on your own Mac.")
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button {
+                onAccept()
+                dismiss()
+            } label: {
+                Text("Connect").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+            Button(role: .cancel) {
+                dismiss()
+            } label: {
+                Text("Cancel").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glass)
+        }
+        .controlSize(.large)
+        .multilineTextAlignment(.center)
+        .padding(24)
     }
 }
 
 /// A link from the QR code in the Mac app's menu, such as
 /// `clickboard://connect?host=192.168.1.20&port=52100&name=Studio`.
-struct ConnectionLink {
+struct ConnectionLink: Identifiable {
+    let id = UUID()
     var host: String
     var port: UInt16
     var name: String

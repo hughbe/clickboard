@@ -6,6 +6,7 @@ struct RemoteView: View {
     @Environment(RemoteClient.self) private var client
     @AppStorage(SettingsKey.background) private var background = Background.none
     @State private var isShowingSettings = false
+    @State private var isPresenting = false
     @State private var pendingPowerAction: PowerAction?
 
     var body: some View {
@@ -30,6 +31,9 @@ struct RemoteView: View {
         .sheet(isPresented: $isShowingSettings) {
             SettingsView()
         }
+        .fullScreenCover(isPresented: $isPresenting) {
+            PresentView()
+        }
         // An alert, because a confirmation dialog has no Cancel button when it appears as a popover.
         .alert(
             pendingPowerAction.map { "\($0.title) \(client.state.name ?? "the Mac")?" } ?? "",
@@ -52,13 +56,7 @@ struct RemoteView: View {
                 .disabled(!client.isConnected)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background { background.view }
-                .safeAreaInset(edge: .top) {
-                    if case .reconnecting(let mac) = client.state {
-                        ReconnectingBanner(macName: mac.name)
-                    } else if !client.status.canControlInput {
-                        AccessibilityBanner(macName: client.state.name ?? "the Mac")
-                    }
-                }
+                .safeAreaInset(edge: .top) { ConnectionBanner() }
                 .navigationTitle(client.state.name ?? "")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbar }
@@ -73,6 +71,9 @@ struct RemoteView: View {
             }
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
+            Button("Present", systemImage: "play.rectangle") {
+                isPresenting = true
+            }
             Menu("Power", systemImage: "power") {
                 ForEach(PowerAction.allCases) { action in
                     Button(action.title, systemImage: action.systemImage) {
@@ -88,6 +89,19 @@ struct RemoteView: View {
             Button("Settings", systemImage: "gearshape") {
                 isShowingSettings = true
             }
+        }
+    }
+}
+
+/// Says why the Mac doesn't respond, if it doesn't.
+struct ConnectionBanner: View {
+    @Environment(RemoteClient.self) private var client
+
+    var body: some View {
+        if case .reconnecting(let mac) = client.state {
+            ReconnectingBanner(macName: mac.name)
+        } else if !client.status.canControlInput {
+            AccessibilityBanner(macName: client.state.name ?? "the Mac")
         }
     }
 }
@@ -134,6 +148,7 @@ struct PressButton: View {
     let onChange: (Bool) -> Void
 
     @AppStorage(SettingsKey.haptics) private var haptics = true
+    @Environment(\.isEnabled) private var isEnabled
     /// Resets by itself when the system cancels the touch, for example for an alert, in which
     /// case the gesture's `onEnded` never runs and the Mac's button would stay down.
     @GestureState private var isPressed = false
@@ -144,6 +159,7 @@ struct PressButton: View {
             .overlay {
                 Text(title)
                     .font(.headline)
+                    .foregroundStyle(isEnabled ? .primary : .tertiary)
             }
             .glassEffect(.regular.tint(isPressed ? .accentColor.opacity(0.35) : nil).interactive(), in: .rect(cornerRadius: 28))
             .contentShape(.rect(cornerRadius: 28))
@@ -160,6 +176,24 @@ struct PressButton: View {
                 onChange(true)
                 onChange(false)
             }
+    }
+}
+
+extension View {
+    /// Keeps the phone from locking while the view is on screen.
+    func keepsScreenOn() -> some View { modifier(ScreenKeeper()) }
+}
+
+private struct ScreenKeeper: ViewModifier {
+    /// How many views need the screen. One can appear before another has disappeared.
+    @MainActor private static var count = 0 {
+        didSet { UIApplication.shared.isIdleTimerDisabled = count > 0 }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { Self.count += 1 }
+            .onDisappear { Self.count -= 1 }
     }
 }
 

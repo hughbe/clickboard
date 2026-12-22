@@ -9,6 +9,9 @@ Clickboard turns an iPhone into a trackpad, keyboard and remote control for a Ma
 - **Keyboard**: type with the iPhone's keyboard, press keys it lacks, and use shortcuts.
 - **Media**: play, pause, skip tracks and set the volume.
 - **Apps**: switch to, hide, quit and open apps.
+- **Present**: go to the next or previous slide, point at a slide by turning the iPhone, and time
+  the talk. The slide buttons press the arrow keys, which work in Keynote, PowerPoint, Google Slides
+  and full-screen PDFs.
 - **Power**: lock, sleep, restart or shut down the Mac.
 
 ## Requirements

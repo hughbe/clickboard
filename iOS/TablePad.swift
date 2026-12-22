@@ -32,8 +32,7 @@ struct TablePad: View {
             }
         }
         // Nobody touches the screen while sliding the phone, so it would lock itself.
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .keepsScreenOn()
         MouseButtons { tracker.touched() }
     }
 
