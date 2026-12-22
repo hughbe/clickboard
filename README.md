@@ -76,6 +76,11 @@ message is a Communicate message that holds JSON, for example:
 3. The iPhone sends a `RemoteCommand` for each thing the user does. If the Mac can't carry one out,
    it answers with `commandFailed`.
 
+If the connection drops, the iPhone connects to the same Mac again without a code. It keeps trying for
+a few minutes, and it discards what the user does in the meantime, because a click that arrives late
+could land on something else. When the Mac app quits or the Mac goes to sleep, it says goodbye first,
+and the iPhone doesn't try again.
+
 The Mac closes the connection if an iPhone that it hasn't paired with sends a command. The iPhone
 sends no commands to a Mac that it hasn't paired with. After ten wrong codes in ten minutes, the Mac
 stops pairing with new iPhones for a while.

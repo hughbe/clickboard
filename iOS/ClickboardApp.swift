@@ -54,13 +54,13 @@ struct RootView: View {
         @Bindable var client = client
         Group {
             switch client.state {
-            case .connected:
+            case .connected, .reconnecting:
                 RemoteView()
             case .disconnected, .connecting:
                 ConnectView()
             }
         }
-        .animation(.default, value: client.isConnected)
+        .animation(.default, value: client.state.mac?.id)
         .alert("Clickboard", isPresented: Binding(
             get: { client.alert != nil },
             set: { if !$0 { client.alert = nil } }

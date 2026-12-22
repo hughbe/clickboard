@@ -96,7 +96,7 @@ struct SettingsView: View {
                     }
                     Toggle("Haptic Feedback", isOn: $haptics)
                 }
-                if case .connected(let mac) = client.state {
+                if let mac = client.state.mac {
                     Section {
                         Button("Forget \(mac.name)", role: .destructive) {
                             isConfirmingForget = true

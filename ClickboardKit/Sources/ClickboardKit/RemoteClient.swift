@@ -16,13 +16,24 @@ public final class RemoteClient {
         case connecting(name: String)
         /// Ready for commands.
         case connected(TrustedDevice)
+        /// The connection dropped, and the client is connecting to the same Mac again. What the Mac
+        /// last sent is still there, but commands aren't sent.
+        case reconnecting(TrustedDevice)
 
         /// The name of the Mac, if there is one.
         public var name: String? {
             switch self {
             case .disconnected: nil
             case .connecting(let name): name
-            case .connected(let mac): mac.name
+            case .connected(let mac), .reconnecting(let mac): mac.name
+            }
+        }
+
+        /// The Mac that the phone is connected to, or connecting to again.
+        public var mac: TrustedDevice? {
+            switch self {
+            case .disconnected, .connecting: nil
+            case .connected(let mac), .reconnecting(let mac): mac
             }
         }
     }
@@ -45,6 +56,7 @@ public final class RemoteClient {
     /// The communicator used to find Macs and connect to them.
     public let communicator: Communicator
     private let identity: @MainActor () throws -> DeviceIdentity
+    private let reconnectionPolicy: ReconnectionPolicy
 
     private var connection: Connection?
     private var outbox: Outbox?
@@ -52,6 +64,10 @@ public final class RemoteClient {
     private var tasks: [Task<Void, Never>] = []
     /// Gives up on a Mac that doesn't answer.
     private var timeout: Task<Void, Never>?
+    /// Connects to the Mac again after a drop.
+    private var reconnecting: Task<Void, Never>?
+    /// How many connections in a row dropped before the Mac let this phone in.
+    private var dropsBeforeWelcome = 0
 
     /// Creates a client.
     ///
@@ -60,10 +76,12 @@ public final class RemoteClient {
     ///   - identity: Returns the key that Macs recognize this phone by. It is called for each
     ///     connection, because the keychain can't be read while the phone is locked.
     ///   - trustedMacs: Where to remember the Macs this phone has paired with.
+    ///   - reconnectionPolicy: How often to try to connect again after a connection drops.
     public init(
         name: String,
         identity: @escaping @MainActor () throws -> DeviceIdentity = { try .stored(in: "Clickboard") },
-        trustedMacs: TrustedDevices = TrustedDevices()
+        trustedMacs: TrustedDevices = TrustedDevices(),
+        reconnectionPolicy: ReconnectionPolicy = ReconnectionPolicy()
     ) {
         communicator = Communicator(
             serviceType: Clickboard.serviceType,
@@ -72,6 +90,7 @@ public final class RemoteClient {
         )
         self.identity = identity
         self.trustedMacs = trustedMacs
+        self.reconnectionPolicy = reconnectionPolicy
     }
 
     public var isConnected: Bool {
@@ -88,21 +107,22 @@ public final class RemoteClient {
         start(name: name ?? host) { $0.connect(host: host, port: port) }
     }
 
-    /// Queues a command. Does nothing until the Mac has accepted this phone.
+    /// Queues a command. Does nothing until the Mac has accepted this phone, or while the client is
+    /// connecting again. A click that arrived late could land on something else.
     public func send(_ command: RemoteCommand) {
         guard isConnected else { return }
         outbox?.enqueue(command)
     }
 
     /// Sends the commands that are still queued, says goodbye to the Mac and forgets the
-    /// connection.
+    /// connection. Also stops connecting again after a drop.
     public func disconnect() {
         reset()
     }
 
     /// Disconnects from a Mac and forgets it, so the next connection asks for a pairing code.
     public func forget(_ mac: TrustedDevice) {
-        if case .connected(mac) = state { disconnect() }
+        if state.mac?.id == mac.id { disconnect() }
         trustedMacs.remove(mac)
     }
 
@@ -117,12 +137,19 @@ public final class RemoteClient {
             alert = "Clickboard can’t connect without the key that identifies this iPhone. \(error.localizedDescription)"
             return
         }
-        let connection = connect(communicator)
+        state = .connecting(name: name)
+        alert = nil
+        run(connect(communicator))
+    }
+
+    /// Pairs on a new connection if that is needed, then sends commands and receives until it ends.
+    ///
+    /// - Parameter pairedMac: The Mac, if this phone and the Mac have already recognized each other on
+    ///   this connection. They do that once per connection.
+    private func run(_ connection: Connection, pairedMac: TrustedDevice? = nil) {
         self.connection = connection
         let outbox = Outbox()
         self.outbox = outbox
-        state = .connecting(name: name)
-        alert = nil
 
         let watching = Task {
             for await state in connection.stateUpdates {
@@ -150,7 +177,9 @@ public final class RemoteClient {
             do {
                 _ = try await connection.opened()
                 self.stopTimeout(for: connection)
-                let mac = try await self.pairing.pair(connection, using: self.trustedMacs)
+                let mac = if let pairedMac { pairedMac } else {
+                    try await self.pairing.pair(connection, using: self.trustedMacs)
+                }
                 self.startTimeout(for: connection)
                 for try await message in connection.messages {
                     guard let decoded = try? message.decode(ServerMessage.self) else { continue }
@@ -186,6 +215,7 @@ public final class RemoteClient {
         guard connection === self.connection else { return }
         if case .welcome(let apps) = message {
             timeout?.cancel()
+            dropsBeforeWelcome = 0
             installedApps = apps
             state = .connected(mac)
         }
@@ -206,6 +236,10 @@ public final class RemoteClient {
 
     private func end(_ connection: Connection, error: (any Error)?) {
         guard connection === self.connection else { return }
+        if let mac = state.mac, let error, Connection.isDrop(error), dropsBeforeWelcome < 3 {
+            reconnect(connection, to: mac)
+            return
+        }
         let previous = state
         reset()
         switch previous {
@@ -213,10 +247,36 @@ public final class RemoteClient {
             break
         case .connecting(let name):
             alert = Self.message(for: error, connectingTo: name)
-        case .connected(let mac):
+        case .connected(let mac), .reconnecting(let mac):
             alert = error == nil
                 ? "\(mac.name) closed the connection."
                 : "The connection to \(mac.name) was lost."
+        }
+    }
+
+    /// Connects to the same Mac again. Commands that weren't sent before the drop are discarded.
+    private func reconnect(_ dropped: Connection, to mac: TrustedDevice) {
+        letGoOfConnection()
+        dropsBeforeWelcome += 1
+        state = .reconnecting(mac)
+        reconnecting = Task {
+            do {
+                let connection = try await dropped.reconnect(using: trustedMacs, policy: reconnectionPolicy)
+                guard !Task.isCancelled else { return }
+                run(connection, pairedMac: mac)
+            } catch {
+                // `disconnect` cancels this task.
+                guard !Task.isCancelled else { return }
+                reset()
+                alert = switch error as? ReconnectionError {
+                case .pairingNeeded:
+                    "\(mac.name) no longer recognizes this iPhone. Connect to it again to pair."
+                case .differentDevice:
+                    "The connection to \(mac.name) was lost, and a different device answered at its address."
+                case .notPossible, nil:
+                    "The connection to \(mac.name) was lost. Check that Clickboard is running on the Mac and that both devices are on the same network."
+                }
+            }
         }
     }
 
@@ -245,9 +305,21 @@ public final class RemoteClient {
         }
     }
 
+    /// Lets go of the connection and what the Mac sent.
+    private func reset() {
+        reconnecting?.cancel()
+        reconnecting = nil
+        dropsBeforeWelcome = 0
+        letGoOfConnection()
+        state = .disconnected
+        status = ServerStatus()
+        appIcons = [:]
+        installedApps = []
+    }
+
     /// Lets go of the connection. Its tasks send what is queued, say goodbye and wait for the
     /// Mac to do the same. They are stopped after five seconds in case the Mac has gone.
-    private func reset() {
+    private func letGoOfConnection() {
         timeout?.cancel()
         pairing.cancel()
         outbox?.finish()
@@ -261,9 +333,5 @@ public final class RemoteClient {
         }
         connection = nil
         outbox = nil
-        state = .disconnected
-        status = ServerStatus()
-        appIcons = [:]
-        installedApps = []
     }
 }

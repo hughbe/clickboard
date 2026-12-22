@@ -49,10 +49,13 @@ struct RemoteView: View {
     private func page(@ViewBuilder content: () -> some View) -> some View {
         NavigationStack {
             content()
+                .disabled(!client.isConnected)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background { background.view }
                 .safeAreaInset(edge: .top) {
-                    if !client.status.canControlInput {
+                    if case .reconnecting(let mac) = client.state {
+                        ReconnectingBanner(macName: mac.name)
+                    } else if !client.status.canControlInput {
                         AccessibilityBanner(macName: client.state.name ?? "the Mac")
                     }
                 }
@@ -81,10 +84,28 @@ struct RemoteView: View {
                     }
                 }
             }
+            .disabled(!client.isConnected)
             Button("Settings", systemImage: "gearshape") {
                 isShowingSettings = true
             }
         }
+    }
+}
+
+/// Explains why nothing happens on the Mac while the phone connects to it again.
+struct ReconnectingBanner: View {
+    let macName: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ProgressView()
+            Text("The connection was lost. Reconnecting to \(macName)…")
+                .font(.footnote)
+        }
+        .padding(12)
+        .glassEffect(in: .rect(cornerRadius: 16))
+        .padding(.horizontal)
+        .accessibilityElement(children: .combine)
     }
 }
 
