@@ -178,7 +178,7 @@ extension EndToEndTests {
         }
         #expect(client.alert == nil)
         client.disconnect()
-        await #expect(throws: ClipboardError("The iPhone isn’t connected to the Mac.")) { try await client.clipboardItem() }
+        await #expect(throws: ClipboardError("Clickboard isn’t connected to the Mac.")) { try await client.clipboardItem() }
     }
 
     @Test("The pointer keeps moving while macOS asks about the clipboard, and the phone can stop waiting")

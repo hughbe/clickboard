@@ -110,9 +110,9 @@ public enum ConnectionPurpose: String, Codable, Sendable, Hashable {
 
 /// A message from the Mac to the iPhone, once they have paired.
 public enum ServerMessage: Codable, Sendable, Hashable {
-    /// The iPhone may now send commands. Lists the apps it can open.
-    case welcome(installedApps: [InstalledApp])
-    /// The Mac's volume and running apps. Sent after ``welcome(installedApps:)`` and whenever
+    /// The iPhone may now send commands. Lists the apps it can open, and says how to wake the Mac later.
+    case welcome(installedApps: [InstalledApp], wake: WakeDetails? = nil)
+    /// The Mac's volume and running apps. Sent after ``welcome(installedApps:wake:)`` and whenever
     /// they change.
     case status(ServerStatus)
     /// The icons of running apps. Each icon is sent once, after the first
@@ -297,7 +297,7 @@ public enum MediaKey: String, Codable, Sendable, Hashable {
 }
 
 public enum PowerAction: String, Codable, Sendable, Hashable, CaseIterable, Identifiable {
-    case lock, sleepDisplay, sleep, restart, shutDown
+    case lock, sleepDisplay, wakeDisplay, sleep, restart, shutDown
 
     public var id: Self { self }
 
@@ -305,6 +305,7 @@ public enum PowerAction: String, Codable, Sendable, Hashable, CaseIterable, Iden
         switch self {
         case .lock: "Lock Screen"
         case .sleepDisplay: "Turn Display Off"
+        case .wakeDisplay: "Turn Display On"
         case .sleep: "Sleep"
         case .restart: "Restart"
         case .shutDown: "Shut Down"
@@ -315,6 +316,7 @@ public enum PowerAction: String, Codable, Sendable, Hashable, CaseIterable, Iden
         switch self {
         case .lock: "lock"
         case .sleepDisplay: "display"
+        case .wakeDisplay: "sun.max"
         case .sleep: "moon"
         case .restart: "arrow.clockwise"
         case .shutDown: "power"

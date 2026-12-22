@@ -269,8 +269,8 @@ struct ScreenTests {
         display.show(150)
         await eventually { hasEnded && !display.isCapturing }
         #expect(hasEnded && !display.isCapturing)
-        await eventually { sent.withLock { (try? $0.last?.decode(ServerMessage.self)) == .screenFailed(message: "The iPhone stopped answering, so the Mac stopped sending its screen.") } }
-        #expect(try sent.withLock { try $0.last?.decode(ServerMessage.self) } == .screenFailed(message: "The iPhone stopped answering, so the Mac stopped sending its screen."))
+        await eventually { sent.withLock { (try? $0.last?.decode(ServerMessage.self)) == .screenFailed(message: "The device stopped answering, so the Mac stopped sending its screen.") } }
+        #expect(try sent.withLock { try $0.last?.decode(ServerMessage.self) } == .screenFailed(message: "The device stopped answering, so the Mac stopped sending its screen."))
     }
 
     @Test("The phone says why the screen can't be shown, and can try again")

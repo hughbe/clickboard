@@ -1,30 +1,24 @@
 import ClickboardKit
 import SwiftUI
 
-/// The remote control, shown while connected to a Mac.
+/// The remote control, shown while connected to a Mac. It has a tab for each page, or shows the trackpad
+/// beside the others where there is room, as on an iPad.
 struct RemoteView: View {
     @Environment(RemoteClient.self) private var client
     @AppStorage(SettingsKey.background) private var background = Background.none
     @State private var isShowingSettings = false
     @State private var isPresenting = false
     @State private var pendingPowerAction: PowerAction?
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
-        TabView {
-            Tab("Trackpad", systemImage: "rectangle.and.hand.point.up.left") {
-                page { TrackpadPage() }
-            }
-            Tab("Air Mouse", systemImage: "iphone.gen3.radiowaves.left.and.right") {
-                page { AirMousePage() }
-            }
-            Tab("Keyboard", systemImage: "keyboard") {
-                page { KeyboardPage() }
-            }
-            Tab("Buttons", systemImage: "command.square") {
-                page { ButtonsPage() }
-            }
-            Tab("Apps", systemImage: "square.grid.2x2") {
-                page { AppsPage() }
+        Group {
+            // A large iPhone on its side is wide enough too, but not tall enough.
+            if horizontalSizeClass == .regular, verticalSizeClass == .regular {
+                page { WideRemote() }
+            } else {
+                tabs
             }
         }
         .preferredColorScheme(background.colorScheme)
@@ -46,6 +40,28 @@ struct RemoteView: View {
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("Apps with unsaved documents may ask what to do before they quit.")
+        }
+    }
+
+    private var tabs: some View {
+        TabView {
+            Tab("Trackpad", systemImage: "rectangle.and.hand.point.up.left") {
+                page { TrackpadPage() }
+            }
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                Tab("Air Mouse", systemImage: "iphone.gen3.radiowaves.left.and.right") {
+                    page { AirMousePage() }
+                }
+            }
+            Tab("Keyboard", systemImage: "keyboard") {
+                page { KeyboardPage() }
+            }
+            Tab("Buttons", systemImage: "command.square") {
+                page { ButtonsPage() }
+            }
+            Tab("Apps", systemImage: "square.grid.2x2") {
+                page { AppsPage() }
+            }
         }
     }
 
@@ -88,6 +104,40 @@ struct RemoteView: View {
             .disabled(!client.isConnected)
             Button("Settings", systemImage: "gearshape") {
                 isShowingSettings = true
+            }
+        }
+    }
+}
+
+/// The trackpad, with the page that the user chose beside it.
+private struct WideRemote: View {
+    private enum Page: String, CaseIterable, Identifiable {
+        case buttons = "Buttons", keyboard = "Keyboard", apps = "Apps"
+        var id: Self { self }
+    }
+
+    @SceneStorage("widePage") private var page = Page.buttons
+
+    var body: some View {
+        GeometryReader { proxy in
+            HStack(spacing: 0) {
+                TrackpadPage()
+                VStack(spacing: 0) {
+                    Picker("Page", selection: $page) {
+                        ForEach(Page.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding([.horizontal, .top])
+                    Group {
+                        switch page {
+                        case .buttons: ButtonsPage()
+                        case .keyboard: KeyboardPage()
+                        case .apps: AppsPage()
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .frame(width: min(max(proxy.size.width * 0.4, 340), 460))
             }
         }
     }

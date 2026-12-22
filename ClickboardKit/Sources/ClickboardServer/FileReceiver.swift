@@ -41,7 +41,7 @@ actor FileReceiver {
 
     func append(_ piece: Data) throws {
         received += piece.count
-        guard received <= size else { throw HostError("The iPhone sent more of “\(name)” than it announced.") }
+        guard received <= size else { throw HostError("The device sent more of “\(name)” than it announced.") }
         do {
             try file.write(contentsOf: piece)
         } catch {

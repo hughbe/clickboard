@@ -1,5 +1,6 @@
 import ClickboardKit
 import CoreMotion
+import UIKit
 
 /// The iPhone's gyroscope and accelerometer, combined by Core Motion.
 @MainActor
@@ -29,7 +30,8 @@ enum MotionSensor {
     /// Counts the streams, so that one that ends late doesn't stop the sensors for the next.
     private static var generation = 0
 
-    static var isAvailable: Bool { manager.isDeviceMotionAvailable }
+    /// Whether the device has motion sensors and is small enough to point with. An iPad isn't.
+    static var isAvailable: Bool { manager.isDeviceMotionAvailable && UIDevice.current.userInterfaceIdiom == .phone }
 
     /// Readings at the given rate, until the consuming task is cancelled.
     static func readings(perSecond rate: Double) -> AsyncStream<Reading> {

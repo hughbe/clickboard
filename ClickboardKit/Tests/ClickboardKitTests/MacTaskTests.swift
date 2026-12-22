@@ -102,7 +102,7 @@ struct MacTaskTests {
         let port = try #require(server.listeningPort)
         server.forget(try #require(server.pairing.trustedDevices.all.first))
         let communicator = Communicator(serviceType: Clickboard.serviceType, name: "Phone", identity: phone, maximumMessageSize: Clickboard.maximumMessageSize)
-        await #expect(throws: MacTaskError("Test Mac no longer recognizes this iPhone. Open Clickboard and connect to it to pair again.")) {
+        await #expect(throws: MacTaskError(final: "Test Mac no longer recognizes this device. Open Clickboard and connect to it to pair again.")) {
             try await MacTask.open(to: mac, trustedMacs: trustedMacs) { communicator.connect(host: "127.0.0.1", port: port) }
         }
     }

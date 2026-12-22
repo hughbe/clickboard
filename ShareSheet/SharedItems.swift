@@ -50,7 +50,7 @@ extension NSItemProvider {
                 if let copy = file.flatMap({ try? TemporaryCopy(of: $0) }) {
                     continuation.resume(returning: copy)
                 } else {
-                    continuation.resume(throwing: MacTaskError("This iPhone can’t read the item. It may still be in iCloud."))
+                    continuation.resume(throwing: MacTaskError("This device can’t read the item. It may still be in iCloud."))
                 }
             }
         }

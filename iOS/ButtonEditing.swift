@@ -440,7 +440,7 @@ private struct StepForm: View {
 
 /// The rows of a form that say what a step does.
 private struct StepRows: View {
-    static let passwordWarning = Text("Anyone who can use this iPhone can read the text, so don’t use it for passwords.")
+    static let passwordWarning = Text("Anyone who can use this device can read the text, so don’t use it for passwords.")
 
     @Binding var draft: StepDraft
     /// Whether the step can be one that only waits. That is no use to a button without other steps.

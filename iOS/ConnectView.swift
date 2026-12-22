@@ -11,6 +11,15 @@ struct ConnectView: View {
     @State private var browseError: String?
     @State private var isEnteringAddress = false
 
+    /// What the client is doing, while it isn't connected yet.
+    private var progress: String? {
+        switch client.state {
+        case .connecting(let name): "Connecting to \(name)…"
+        case .waking(let mac): "Waking \(mac.name)…"
+        case .disconnected, .connected, .reconnecting: nil
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -59,7 +68,7 @@ struct ConnectView: View {
                     } header: {
                         Text("Paired Macs")
                     } footer: {
-                        Text("Swipe left on a Mac to forget it. To connect to it again, you’ll need a new pairing code.")
+                        Text("Wake also connects to the Mac. It works only if “Wake for network access” is on in the Mac’s System Settings, and not every network supports it.\n\nSwipe left on a Mac to forget it. To connect to it again, you’ll need a new pairing code.")
                     }
                 }
 
@@ -70,10 +79,10 @@ struct ConnectView: View {
             }
             .navigationTitle("Clickboard")
             .safeAreaInset(edge: .bottom) {
-                if case .connecting(let name) = client.state {
+                if let progress {
                     HStack(spacing: 12) {
                         ProgressView()
-                        Text("Connecting to \(name)…")
+                        Text(progress)
                             .lineLimit(1)
                         Spacer()
                         Button("Cancel") { client.disconnect() }
@@ -81,6 +90,7 @@ struct ConnectView: View {
                     .padding(.horizontal, 20)
                     .padding(.vertical, 14)
                     .glassEffect(in: .capsule)
+                    .frame(maxWidth: 500)
                     .padding(.horizontal)
                 }
             }
@@ -102,18 +112,29 @@ struct ConnectView: View {
     }
 }
 
-/// A Mac that this iPhone can connect to without a code, even if it isn't on this network now.
+/// A Mac that this device can connect to without a code, even if it isn't on this network now.
 private struct PairedMacRow: View {
+    @Environment(RemoteClient.self) private var client
     let mac: TrustedDevice
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(mac.name)
-            Text("Last connected \(mac.lastConnectedAt ?? mac.pairedAt, format: Date.FormatStyle(date: .abbreviated, time: .shortened))")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(mac.name)
+                Text("Last connected \(mac.lastConnectedAt ?? mac.pairedAt, format: Date.FormatStyle(date: .abbreviated, time: .shortened))")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer()
+            if client.canWake(mac) {
+                Button("Wake") { client.wake(mac) }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .disabled(client.state != .disconnected)
+                    .accessibilityLabel("Wake \(mac.name)")
+            }
         }
-        .accessibilityElement(children: .combine)
     }
 }
 

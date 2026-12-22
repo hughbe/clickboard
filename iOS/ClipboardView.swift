@@ -59,7 +59,7 @@ struct ClipboardView: View {
                         .accessibilityLabel("Get from Mac")
                     }
                 } footer: {
-                    Text("Paste puts what you copied on this iPhone on \(macName)’s clipboard. Copy does the opposite.")
+                    Text("Paste puts what you copied on this device on \(macName)’s clipboard. Copy does the opposite.")
                 }
 
                 result
@@ -98,10 +98,10 @@ struct ClipboardView: View {
             Section {
                 ClipboardPreview(item: item)
             } header: {
-                Text(direction == .toMac ? "Now on \(macName)" : "Now on this iPhone")
+                Text(direction == .toMac ? "Now on \(macName)" : "Now on this device")
             } footer: {
                 if item.isPrivate {
-                    Text("The app that copied this marked it as private. This iPhone removes it from the clipboard after two minutes.")
+                    Text("The app that copied this marked it as private. This device removes it from the clipboard after two minutes.")
                 }
             }
         case .failed(let message):
@@ -222,7 +222,7 @@ extension UIPasteboard {
         case .link(let url):
             contents = [UTType.url.identifier: url, UTType.utf8PlainText.identifier: url.absoluteString]
         case .picture(let data):
-            guard let type = Picture.commonType(of: data) else { throw ClipboardError("This iPhone can’t read the picture.") }
+            guard let type = Picture.commonType(of: data) else { throw ClipboardError("This device can’t read the picture.") }
             contents = [type.identifier: data]
         }
         let options: [OptionsKey: Any] = item.isPrivate

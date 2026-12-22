@@ -4,9 +4,16 @@ import Foundation
 /// An error with a message for the user.
 public struct MacTaskError: LocalizedError, Sendable, Hashable {
     public var errorDescription: String?
+    /// Whether trying again can't help.
+    var isFinal = false
 
     public init(_ message: String) {
         errorDescription = message
+    }
+
+    init(final message: String) {
+        errorDescription = message
+        isFinal = true
     }
 }
 
@@ -131,9 +138,11 @@ public final class MacTask {
         MacTask(try await connect(to: mac, for: .task, trustedMacs: trustedMacs, within: timeout, dial: dial), macName: mac.name)
     }
 
-    /// Opens a connection for `purpose` and checks that it reached `mac`. Never asks the user for a code.
+    /// Opens a connection and checks that it reached `mac`. Never asks the user for a code.
+    ///
+    /// - Parameter purpose: What to tell the Mac that the connection is for, or `nil` to do that later.
     static func connect(
-        to mac: TrustedDevice, for purpose: ConnectionPurpose, trustedMacs: TrustedDevices, within timeout: Duration = .seconds(8),
+        to mac: TrustedDevice, for purpose: ConnectionPurpose?, trustedMacs: TrustedDevices, within timeout: Duration = .seconds(8),
         dial: () -> Connection
     ) async throws -> Connection {
         let connection = dial()
@@ -145,7 +154,7 @@ public final class MacTask {
                         throw MacTaskError("A different device answered instead of \(mac.name).")
                     }
                     try await connection.pair(using: trustedMacs) { _ in throw PairingError.notTrusted }
-                    try await connection.send(.clickboard(RemoteCommand.begin(purpose: purpose)))
+                    if let purpose { try await connection.send(.clickboard(RemoteCommand.begin(purpose: purpose))) }
                 }
                 group.addTask {
                     // A connection that waits before it was ever ready can't reach the Mac.
@@ -165,7 +174,7 @@ public final class MacTask {
             try Task.checkCancellation()
             throw switch error {
             case let error as MacTaskError: error
-            case PairingError.notTrusted: MacTaskError("\(mac.name) no longer recognizes this iPhone. Open Clickboard and connect to it to pair again.")
+            case PairingError.notTrusted: MacTaskError(final: "\(mac.name) no longer recognizes this device. Open Clickboard and connect to it to pair again.")
             default: MacTaskError("Clickboard couldn’t connect to \(mac.name). Check that Clickboard is running on the Mac and that both devices are on the same network.")
             }
         }

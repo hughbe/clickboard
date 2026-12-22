@@ -41,8 +41,40 @@ public enum PointerMath {
         // is clicking.
         guard distance > 3 else { return nil }
         if isDragging || maximumFingers == 1 { return .pointer }
-        // One finger left after scrolling is about to lift too, so it must not move the pointer.
-        return fingers > 1 ? .scroll : nil
+        // Three fingers swipe. One finger left after scrolling is about to lift too, so it must not move
+        // the pointer.
+        return fingers == 2 && maximumFingers == 2 ? .scroll : nil
+    }
+
+    /// The direction that three fingers moved in.
+    public enum Swipe: Sendable, CaseIterable {
+        case up, down, left, right
+
+        /// The key that does on the Mac what the swipe does on a Mac's own trackpad, when it is pressed
+        /// with Control. These are the shortcuts for Mission Control, the windows of the app in front, and
+        /// the desktops to the right and left.
+        public var key: Key {
+            switch self {
+            case .up: .upArrow
+            case .down: .downArrow
+            // The fingers push the current desktop away, so the next one comes from the other side.
+            case .left: .rightArrow
+            case .right: .leftArrow
+            }
+        }
+    }
+
+    /// Decides which way three fingers swiped, or returns `nil` until they have moved far enough to tell.
+    ///
+    /// - Parameters:
+    ///   - dx: How far the fingers have moved to the right, in points.
+    ///   - dy: How far they have moved down, in points.
+    public static func swipe(dx: Double, dy: Double) -> Swipe? {
+        guard max(abs(dx), abs(dy)) >= 40 else { return nil }
+        // A diagonal movement could mean either, so wait until one direction is clear.
+        if abs(dx) > 1.5 * abs(dy) { return dx < 0 ? .left : .right }
+        if abs(dy) > 1.5 * abs(dx) { return dy < 0 ? .up : .down }
+        return nil
     }
 
     /// What two fingers on a surface that can zoom are doing.

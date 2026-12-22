@@ -90,7 +90,7 @@ struct SendFilesView: View {
         let isVideo = photo.supportedContentTypes.contains { $0.conforms(to: .movie) }
         return .init(name: "\(isVideo ? "Video" : "Photo") \(number)", symbol: isVideo ? "video" : "photo") {
             guard let file = try? await photo.loadTransferable(type: PickedMedia.self) else {
-                throw MacTaskError("This iPhone can’t read the item. It may still be in iCloud.")
+                throw MacTaskError("This device can’t read the item. It may still be in iCloud.")
             }
             return .file(file.copy.url, whenDone: file.copy.delete)
         }

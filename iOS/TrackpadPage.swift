@@ -20,6 +20,7 @@ struct TrackpadPage: View {
                 VStack(spacing: 6) {
                     Text("Tap to click. Tap with two fingers to right-click.")
                     Text("Drag two fingers to scroll. Touch and hold, then move, to drag.")
+                    Text("Swipe up with three fingers for Mission Control, or sideways to change desktop.")
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -80,6 +81,9 @@ struct Trackpad: View {
             client.send(.mouse(button: .left, action: .release))
         case .zoom(let factor):
             onZoom?(factor)
+        case .swipe(let swipe):
+            taps += 1
+            client.send(.key(swipe.key, modifiers: [.control]))
         }
     }
 }
@@ -90,7 +94,7 @@ struct TrackpadSurface: UIViewRepresentable {
     enum Event {
         /// One finger moved.
         case move(CGSize)
-        /// Two or more fingers moved together.
+        /// Two fingers moved together.
         case scroll(CGSize)
         /// One or two fingers touched briefly without moving.
         case tap(fingers: Int)
@@ -99,6 +103,8 @@ struct TrackpadSurface: UIViewRepresentable {
         case dragEnded
         /// Two fingers moved apart or together. The distance between them was multiplied by the factor.
         case zoom(Double)
+        /// Three or more fingers moved in one direction. Reported once, until all fingers have been lifted.
+        case swipe(PointerMath.Swipe)
     }
 
     var recognizesZoom = false
@@ -137,6 +143,12 @@ struct TrackpadSurface: UIViewRepresentable {
         private var spread: CGFloat = 0
         /// How far the point between two fingers has moved.
         private var pairDistance: CGFloat = 0
+        /// How far three fingers have moved.
+        private var swipeTravel = CGSize.zero
+        private var hasSwiped = false
+
+        /// Turns off the system's three-finger gestures for undo, copy and paste.
+        override var editingInteractionConfiguration: UIEditingInteractionConfiguration { .none }
 
         private static let tapDistance: CGFloat = 10
         private static let tapDuration: TimeInterval = 0.3
@@ -147,6 +159,8 @@ struct TrackpadSurface: UIViewRepresentable {
                 maximumFingers = 0
                 distance = 0
                 pairGesture = nil
+                swipeTravel = .zero
+                hasSwiped = false
                 startHoldTimer()
             }
             active.formUnion(touches)
@@ -164,6 +178,16 @@ struct TrackpadSurface: UIViewRepresentable {
             let delta = CGSize(width: newCenter.x - touchCenter.x, height: newCenter.y - touchCenter.y)
             touchCenter = newCenter
             distance += hypot(delta.width, delta.height)
+            if maximumFingers > 2, !isDragging {
+                guard active.count > 2, !hasSwiped else { return }
+                swipeTravel.width += delta.width
+                swipeTravel.height += delta.height
+                if let swipe = PointerMath.swipe(dx: swipeTravel.width, dy: swipeTravel.height) {
+                    hasSwiped = true
+                    onEvent?(.swipe(swipe))
+                }
+                return
+            }
             if recognizesZoom, active.count == 2, !isDragging {
                 pairDistance += hypot(delta.width, delta.height)
                 let newSpread = currentSpread()

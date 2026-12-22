@@ -77,17 +77,8 @@ struct SettingsView: View {
                     }
                     Toggle("Natural Scrolling", isOn: $naturalScrolling)
                 }
-                Section {
-                    LabeledContent("Pointing") {
-                        Slider(value: $airMouseSensitivity, in: 500...5000)
-                    }
-                    LabeledContent("On a Table") {
-                        Slider(value: $tableSensitivity, in: 4000...30_000)
-                    }
-                } header: {
-                    Text("Air Mouse")
-                } footer: {
-                    Text("How far the pointer moves when you turn your iPhone, or slide it on a table.")
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    airMouse
                 }
                 Section("Appearance") {
                     Picker("Background", selection: $background) {
@@ -120,6 +111,21 @@ struct SettingsView: View {
                     Button("Done", role: .confirm) { dismiss() }
                 }
             }
+        }
+    }
+
+    private var airMouse: some View {
+        Section {
+            LabeledContent("Pointing") {
+                Slider(value: $airMouseSensitivity, in: 500...5000)
+            }
+            LabeledContent("On a Table") {
+                Slider(value: $tableSensitivity, in: 4000...30_000)
+            }
+        } header: {
+            Text("Air Mouse")
+        } footer: {
+            Text("How far the pointer moves when you turn your iPhone, or slide it on a table.")
         }
     }
 }

@@ -108,7 +108,7 @@ struct PairingWindow: View {
             ForEach(server.pairing.requests) { request in
                 PairingCodeView(host: server.pairing, request: request)
             }
-            Text("A paired iPhone can control this Mac. Allow only your own.")
+            Text("A paired iPhone or iPad can control this Mac. Allow only your own.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
