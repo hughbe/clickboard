@@ -31,6 +31,11 @@ Clickboard turns an iPhone or iPad into a trackpad, keyboard and remote control 
 - **Power**: lock, sleep, restart or shut down the Mac, or turn its display on or off.
 - **Wake**: wake a sleeping Mac that you have paired with, and connect to it.
 
+With a keyboard attached to the iPhone or iPad, what you type goes straight to the Mac, and you don't
+have to tap a field first. This includes the arrow keys, Escape, Tab, the function keys and shortcuts
+such as ⌘C. iOS keeps a few shortcuts for itself, such as ⌘Tab, so those never reach the Mac. While a
+search field or a sheet such as Settings is open, the keyboard works there.
+
 On an iPad, the trackpad is beside the Buttons, Keyboard and Apps pages. An iPad doesn't have the air
 mouse. The rest of this file says iPhone, but it applies to an iPad too.
 

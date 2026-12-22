@@ -5,6 +5,7 @@ import SwiftUI
 struct AppsPage: View {
     @Environment(RemoteClient.self) private var client
     @State private var search = ""
+    @FocusState private var isSearching: Bool
 
     private var runningApps: [RunningApp] {
         client.status.runningApps.filter { matches($0.name) }
@@ -22,6 +23,7 @@ struct AppsPage: View {
                     ForEach(runningApps) { app in
                         Button {
                             client.send(.activateApp(processID: app.processID))
+                            isSearching = false
                         } label: {
                             RunningAppRow(app: app, icon: client.appIcons[app.processID])
                         }
@@ -44,6 +46,8 @@ struct AppsPage: View {
                     ForEach(otherApps) { app in
                         Button(app.name) {
                             client.send(.openApp(bundleID: app.bundleID))
+                            // An attached keyboard now types in the app on the Mac.
+                            isSearching = false
                         }
                         .foregroundStyle(.primary)
                     }
@@ -52,6 +56,7 @@ struct AppsPage: View {
         }
         .scrollContentBackground(.hidden)
         .searchable(text: $search, prompt: "Search Apps")
+        .searchFocused($isSearching)
         .overlay {
             if runningApps.isEmpty, otherApps.isEmpty, !search.isEmpty {
                 ContentUnavailableView.search(text: search)
