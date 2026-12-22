@@ -46,6 +46,54 @@ struct CustomButtonTests {
         #expect(CustomButtons(rawValue: "[]") == CustomButtons())
     }
 
+    @Test("Buttons are grouped by the app they need in front, and each group keeps its own order")
+    func groups() {
+        func button(_ title: String, in app: InstalledApp? = nil) -> CustomButton {
+            CustomButton(title: title, action: .shortcut(key: .space, modifiers: []), onlyIn: app)
+        }
+        let safari = InstalledApp(bundleID: "com.apple.Safari", name: "Safari")
+        let mail = InstalledApp(bundleID: "com.apple.mail", name: "Mail")
+        var buttons = CustomButtons([
+            button("S1", in: safari), button("A1"), button("M1", in: mail), button("S2", in: safari), button("A2"),
+        ])
+        func titles() -> [[String]] { buttons.groups.map { $0.buttons.map(\.title) } }
+        #expect(titles() == [["A1", "A2"], ["M1"], ["S1", "S2"]])
+        #expect(buttons.groups.map(\.app) == [nil, mail, safari])
+
+        var group = buttons.groups[2]
+        group.buttons.reverse()
+        buttons.update(group)
+        #expect(titles() == [["A1", "A2"], ["M1"], ["S2", "S1"]])
+        group = buttons.groups[1]
+        group.buttons = []
+        buttons.update(group)
+        #expect(titles() == [["A1", "A2"], ["S2", "S1"]])
+        #expect(CustomButtons(rawValue: buttons.rawValue) == buttons)
+        #expect(CustomButtons().groups.isEmpty)
+
+        // The system can report a different name from the one that was saved.
+        buttons.save(button("S3", in: InstalledApp(bundleID: safari.bundleID, name: "Safari Browser")))
+        #expect(titles() == [["A1", "A2"], ["S2", "S1", "S3"]])
+    }
+
+    @Test("Buttons saved before they could belong to an app always show")
+    func savedWithoutApp() throws {
+        let saved = #"[{"action":{"type":{"pressesReturn":true,"text":"Hi"}},"color":"red","id":"6B0E5B0C-6D0B-4B43-8B7D-0A4B0E0C1D2E","symbol":"star","title":"Hello"}]"#
+        let buttons = try #require(CustomButtons(rawValue: saved))
+        #expect(buttons.groups.map(\.app) == [nil])
+        #expect(buttons.all.map(\.command) == [.type(text: "Hi\n")])
+    }
+
+    @Test("The Mac reports at most one app in front")
+    @MainActor
+    func frontApp() {
+        #expect(MacHostController().status().runningApps.count(where: \.isActive) <= 1)
+        let finder = RunningApp(processID: 1, bundleID: "com.apple.finder", name: "Finder")
+        let safari = RunningApp(processID: 2, bundleID: "com.apple.Safari", name: "Safari", isActive: true)
+        #expect(ServerStatus(runningApps: [finder, safari]).frontApp == safari)
+        #expect(ServerStatus(runningApps: [finder]).frontApp == nil)
+    }
+
     @Test("Every symbol exists, and every suggestion is complete and uses one of them")
     func symbols() {
         #expect(Set(CustomButton.symbols).count == CustomButton.symbols.count)

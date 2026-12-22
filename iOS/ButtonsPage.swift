@@ -22,6 +22,7 @@ struct ButtonsPage: View {
                             .buttonStyle(.glassProminent)
                     }
                 } else {
+                    // The buttons that always show come first, so that they stay in place when the app in front changes.
                     VStack(spacing: 12) {
                         HStack {
                             Text("Your Buttons")
@@ -30,18 +31,36 @@ struct ButtonsPage: View {
                             Button("Edit") { editor = .list }
                                 .buttonStyle(.glass)
                         }
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], spacing: 12) {
-                            ForEach(buttons.all) { button in
-                                CustomButtonTile(button: button) { client.send(button.command) }
-                                    .contextMenu {
-                                        Button("Edit", systemImage: "pencil") { editor = .existing(button) }
-                                    }
-                            }
+                        if let always = buttons.groups.first(where: { $0.app == nil }) {
+                            grid(always.buttons)
                         }
+                    }
+                    if let app = client.status.frontApp, let group = buttons.groups.first(where: { $0.app != nil && $0.app?.bundleID == app.bundleID }) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 8) {
+                                if let image = client.appIcons[app.processID].flatMap(UIImage.init(data:)) {
+                                    Image(uiImage: image)
+                                        .resizable()
+                                        .frame(width: 24, height: 24)
+                                        .accessibilityHidden(true)
+                                }
+                                Text(group.app?.name ?? app.name)
+                                    .font(.headline)
+                            }
+                            grid(group.buttons)
+                        }
+                        .transition(.opacity)
+                    }
+                    if !otherApps.isEmpty {
+                        Text("More buttons show while \(otherApps.formatted(.list(type: .or))) is in front.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
             .padding()
+            .animation(.snappy, value: client.status.frontApp?.bundleID)
         }
         .sheet(item: $editor) { editor in
             Group {
@@ -56,6 +75,24 @@ struct ButtonsPage: View {
             }
             // The page is disabled while the Mac is out of reach, but editing doesn't need the Mac.
             .environment(\.isEnabled, true)
+        }
+    }
+
+    /// The names of the apps that have buttons but aren't in front.
+    private var otherApps: [String] {
+        buttons.groups.compactMap(\.app)
+            .filter { $0.bundleID != client.status.frontApp?.bundleID }
+            .map(\.name)
+    }
+
+    private func grid(_ buttons: [CustomButton]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], spacing: 12) {
+            ForEach(buttons) { button in
+                CustomButtonTile(button: button) { client.send(button.command) }
+                    .contextMenu {
+                        Button("Edit", systemImage: "pencil") { editor = .existing(button) }
+                    }
+            }
         }
     }
 }

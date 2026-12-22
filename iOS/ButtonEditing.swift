@@ -4,11 +4,15 @@ import SwiftUI
 /// Starts a new button, either an empty one or a suggestion.
 struct AddButtonMenu: View {
     let onChoose: (CustomButton) -> Void
+    @Environment(RemoteClient.self) private var client
 
     var body: some View {
         Menu("Add Button", systemImage: "plus") {
-            Button("New Button", systemImage: "plus") {
-                onChoose(CustomButton(title: "", action: .shortcut(key: .character("a"), modifiers: [.command])))
+            Button("New Button", systemImage: "plus") { onChoose(newButton()) }
+            if let app = client.status.frontApp, let bundleID = app.bundleID {
+                Button("New Button for \(app.name)", systemImage: "macwindow") {
+                    onChoose(newButton(onlyIn: InstalledApp(bundleID: bundleID, name: app.name)))
+                }
             }
             Section("Suggestions") {
                 ForEach(CustomButton.suggestions) { suggestion in
@@ -18,6 +22,10 @@ struct AddButtonMenu: View {
         }
         // Keeps New Button at the top when the menu opens upwards.
         .menuOrder(.fixed)
+    }
+
+    private func newButton(onlyIn app: InstalledApp? = nil) -> CustomButton {
+        CustomButton(title: "", action: .shortcut(key: .character("a"), modifiers: [.command]), onlyIn: app)
     }
 }
 
@@ -35,29 +43,39 @@ struct ButtonList: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                ForEach(buttons.all) { button in
-                    Button {
-                        path = [Draft(button: button, isNew: false)]
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: button.symbol)
-                                .foregroundStyle(button.color.color)
-                                .frame(width: 28)
-                            VStack(alignment: .leading) {
-                                Text(button.title)
-                                Text(button.summary)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                ForEach(buttons.groups) { group in
+                    Section {
+                        ForEach(group.buttons) { button in
+                            Button {
+                                path = [Draft(button: button, isNew: false)]
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: button.symbol)
+                                        .foregroundStyle(button.color.color)
+                                        .frame(width: 28)
+                                    VStack(alignment: .leading) {
+                                        Text(button.title)
+                                        Text(button.summary)
+                                            .font(.footnote)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                }
+                                .contentShape(.rect)
                             }
-                            Spacer()
+                            .foregroundStyle(.primary)
                         }
-                        .contentShape(.rect)
+                        .onDelete { offsets in
+                            update(group) { $0.remove(atOffsets: offsets) }
+                        }
+                        .onMove { offsets, destination in
+                            update(group) { $0.move(fromOffsets: offsets, toOffset: destination) }
+                        }
+                    } header: {
+                        Text(group.app.map { "In \($0.name)" } ?? "Always")
                     }
-                    .foregroundStyle(.primary)
                 }
-                .onDelete { buttons.all.remove(atOffsets: $0) }
-                .onMove { buttons.all.move(fromOffsets: $0, toOffset: $1) }
             }
             .environment(\.editMode, .constant(.active))
             .overlay {
@@ -79,6 +97,12 @@ struct ButtonList: View {
                 }
             }
         }
+    }
+
+    private func update(_ group: CustomButtons.Group, change: (inout [CustomButton]) -> Void) {
+        var group = group
+        change(&group.buttons)
+        buttons.update(group)
     }
 }
 
@@ -160,6 +184,18 @@ struct ButtonForm: View {
             } footer: {
                 if kind == .text {
                     Text("Anyone who can use this iPhone can read the text, so don’t use it for passwords.")
+                }
+            }
+
+            Section {
+                NavigationLink {
+                    AppPicker(selection: $button.onlyIn, noneTitle: "Always")
+                } label: {
+                    LabeledContent("Show", value: button.onlyIn.map { "In \($0.name)" } ?? "Always")
+                }
+            } footer: {
+                if let app = button.onlyIn {
+                    Text("The button shows only while \(app.name) is in front on the Mac.")
                 }
             }
 
@@ -274,37 +310,69 @@ struct ButtonForm: View {
 /// Chooses one of the apps on the Mac.
 private struct AppPicker: View {
     @Binding var selection: InstalledApp?
+    /// The title of the row that chooses no app, or `nil` to leave it out.
+    var noneTitle: String?
     @Environment(RemoteClient.self) private var client
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
 
-    private var apps: [InstalledApp] {
-        client.installedApps.filter { search.isEmpty || $0.name.localizedStandardContains(search) }
+    /// The apps that are running, then the rest.
+    private var apps: (running: [InstalledApp], others: [InstalledApp]) {
+        // Some running apps aren't in the list of installed ones, such as Finder.
+        let running = client.status.runningApps.compactMap { app in
+            app.bundleID.map { InstalledApp(bundleID: $0, name: app.name) }
+        }
+        var seen = Set<String>()
+        func matching(_ apps: [InstalledApp]) -> [InstalledApp] {
+            apps.filter { seen.insert($0.bundleID).inserted && (search.isEmpty || $0.name.localizedStandardContains(search)) }
+        }
+        return (
+            matching(running.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }),
+            matching(client.installedApps)
+        )
     }
 
     var body: some View {
-        List(apps) { app in
-            Button {
-                selection = app
-                dismiss()
-            } label: {
-                HStack {
-                    Text(app.name)
-                    Spacer()
-                    if app.bundleID == selection?.bundleID {
-                        Image(systemName: "checkmark").foregroundStyle(.tint)
-                    }
-                }
-                .contentShape(.rect)
+        let apps = apps
+        List {
+            if let noneTitle, search.isEmpty {
+                row(noneTitle, app: nil)
             }
-            .foregroundStyle(.primary)
-            .accessibilityAddTraits(app.bundleID == selection?.bundleID ? .isSelected : [])
+            if !apps.running.isEmpty {
+                Section("Open Now") {
+                    ForEach(apps.running) { row($0.name, app: $0) }
+                }
+            }
+            if !apps.others.isEmpty {
+                Section("All Apps") {
+                    ForEach(apps.others) { row($0.name, app: $0) }
+                }
+            }
         }
         .searchable(text: $search, prompt: "Search Apps")
         .overlay {
-            if apps.isEmpty { ContentUnavailableView.search(text: search) }
+            if apps.running.isEmpty, apps.others.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) }
         }
         .navigationTitle("Choose an App")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ title: String, app: InstalledApp?) -> some View {
+        let isSelected = app?.bundleID == selection?.bundleID
+        return Button {
+            selection = app
+            dismiss()
+        } label: {
+            HStack {
+                Text(title)
+                Spacer()
+                if isSelected {
+                    Image(systemName: "checkmark").foregroundStyle(.tint)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .foregroundStyle(.primary)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

@@ -126,6 +126,9 @@ public struct ServerStatus: Codable, Sendable, Hashable {
     /// Whether the server has the Accessibility access it needs to move the pointer and type.
     public var canControlInput: Bool
 
+    /// The app in front, or `nil` if it doesn't appear in the Dock.
+    public var frontApp: RunningApp? { runningApps.first(where: \.isActive) }
+
     public init(volume: Double? = nil, isMuted: Bool? = nil, runningApps: [RunningApp] = [], canControlInput: Bool = true) {
         self.volume = volume
         self.isMuted = isMuted
