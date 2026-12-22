@@ -11,7 +11,7 @@ import Observation
 public final class RemoteClient {
     public enum State: Equatable, Sendable {
         case disconnected
-        /// Connecting, or connected and proving that this phone paired before.
+        /// Connecting, or connected and waiting for the Mac to recognize this phone.
         case connecting(name: String)
         /// The Mac is showing a pairing code for the user to type in. `attemptsLeft` is set
         /// after a wrong code.
@@ -41,11 +41,17 @@ public final class RemoteClient {
 
     /// The communicator used to find Macs and connect to them.
     public let communicator: Communicator
-    private let tokens: any TokenStore
+    private let identity: @MainActor () throws -> DeviceIdentity
+    private let trustedMacs: TrustedMacs
 
     private var connection: Connection?
     private var server: ServerInfo?
-    private var sentToken = false
+    /// Whether the Mac at the other end is one this phone paired with.
+    private var isTrusted = false
+    /// The check of the code that the user typed last, until the Mac has answered.
+    private var exchange: CodeExchange?
+    private var proof: CodeExchange.Proof?
+    private var codesTried = 0
     private var outbox: Outbox?
     /// The tasks that run the current connection. They keep it alive.
     private var tasks: [Task<Void, Never>] = []
@@ -54,14 +60,21 @@ public final class RemoteClient {
     ///
     /// - Parameters:
     ///   - name: The name Macs show for this phone.
-    ///   - tokens: Where to keep the tokens from pairing.
-    public init(name: String, tokens: any TokenStore = KeychainTokenStore()) {
+    ///   - identity: Returns the key that Macs recognize this phone by. It is called for each
+    ///     connection, because the keychain can't be read while the phone is locked.
+    ///   - trustedMacs: Where to remember the Macs this phone has paired with.
+    public init(
+        name: String,
+        identity: @escaping @MainActor () throws -> DeviceIdentity = { try .stored(in: "Clickboard") },
+        trustedMacs: TrustedMacs = TrustedMacs()
+    ) {
         communicator = Communicator(
             serviceType: Clickboard.serviceType,
             name: name,
             maximumMessageSize: Clickboard.maximumMessageSize
         )
-        self.tokens = tokens
+        self.identity = identity
+        self.trustedMacs = trustedMacs
     }
 
     public var isConnected: Bool {
@@ -70,17 +83,29 @@ public final class RemoteClient {
 
     /// Connects to a Mac found with Bonjour, replacing any current connection.
     public func connect(to peer: Peer) {
-        start(communicator.connect(to: peer), name: peer.name)
+        start(name: peer.name) { $0.connect(to: peer) }
     }
 
     /// Connects to a Mac by its address, replacing any current connection.
     public func connect(host: String, port: UInt16, name: String? = nil) {
-        start(communicator.connect(host: host, port: port), name: name ?? host)
+        start(name: name ?? host) { $0.connect(host: host, port: port) }
     }
 
-    /// Sends the pairing code that the Mac shows.
+    /// Checks the pairing code that the user read from the Mac. The code itself isn't sent. Does
+    /// nothing while the Mac is still checking the last one.
     public func pair(code: String) {
-        outbox?.enqueue(.pair(code: code))
+        guard case .pairing = state, let connection, exchange == nil, codesTried < Clickboard.pairingAttempts else { return }
+        codesTried += 1
+        Task {
+            do {
+                let exchange = try await connection.codeExchange(code: code, role: .typesCode)
+                guard connection === self.connection else { return }
+                self.exchange = exchange
+                outbox?.enqueue(.pairingShare(value: exchange.share))
+            } catch {
+                end(connection, error: error)
+            }
+        }
     }
 
     /// Queues a command. Does nothing until the Mac has accepted this phone.
@@ -95,15 +120,23 @@ public final class RemoteClient {
         reset()
     }
 
-    /// Forgets the token for a Mac, so the next connection asks for a pairing code.
+    /// Forgets a Mac, so the next connection asks for a pairing code.
     public func forgetPairing(with server: ServerInfo) {
-        tokens.removeToken(for: server.id)
+        trustedMacs.remove(server.identity)
     }
 
     // MARK: Connection
 
-    private func start(_ connection: Connection, name: String) {
+    private func start(name: String, connect: (Communicator) -> Connection) {
         disconnect()
+        var communicator = communicator
+        do {
+            communicator.identity = try identity()
+        } catch {
+            alert = "Clickboard can’t connect without the key that identifies this iPhone. \(error.localizedDescription)"
+            return
+        }
+        let connection = connect(communicator)
         self.connection = connection
         let outbox = Outbox()
         self.outbox = outbox
@@ -134,6 +167,7 @@ public final class RemoteClient {
 
         let receiving = Task {
             do {
+                self.opened(connection, to: try await connection.opened())
                 for try await message in connection.messages {
                     guard let decoded = try? message.decode(ServerMessage.self) else { continue }
                     self.receive(decoded, on: connection)
@@ -148,7 +182,7 @@ public final class RemoteClient {
         tasks = [watching, sending, receiving]
 
         Task {
-            // Give up on a connection that never gets as far as the Mac's hello.
+            // Give up on a Mac that doesn't answer.
             try? await Task.sleep(for: .seconds(15))
             if connection === self.connection, case .connecting = self.state {
                 self.end(connection, error: CancellationError())
@@ -156,46 +190,72 @@ public final class RemoteClient {
         }
     }
 
-    private func receive(_ message: ServerMessage, on connection: Connection) {
+    /// Asks a Mac that this phone paired with to let it in, and any other Mac to show a code.
+    private func opened(_ connection: Connection, to mac: Connection.RemoteDevice) {
         guard connection === self.connection else { return }
+        server = ServerInfo(identity: mac.identity, name: String(mac.name.prefix(64)))
+        isTrusted = trustedMacs.contains(mac.identity)
+        outbox?.enqueue(isTrusted ? .resume : .requestPairing)
+    }
+
+    private func receive(_ message: ServerMessage, on connection: Connection) {
+        guard connection === self.connection, let server else { return }
         switch message {
-        case .hello(let server):
-            self.server = server
-            if let token = tokens.token(for: server.id) {
-                sentToken = true
-                outbox?.enqueue(.authenticate(token: token))
-            } else {
-                outbox?.enqueue(.requestPairing)
-            }
         case .pairingRequired:
-            guard let server else { return }
-            if sentToken {
+            guard !isConnected else { return }
+            if isTrusted {
                 // The Mac no longer knows this phone.
-                tokens.removeToken(for: server.id)
-                sentToken = false
+                trustedMacs.remove(server.identity)
+                isTrusted = false
             }
             state = .pairing(server, attemptsLeft: nil)
+        case .pairingShare(let share):
+            guard let exchange, proof == nil else { return }
+            do {
+                let proof = try exchange.proof(for: share)
+                self.proof = proof
+                outbox?.enqueue(.pairingProof(value: proof.value))
+            } catch {
+                end(connection, error: error)
+            }
         case .pairingUnavailable:
             let name = state.name ?? "The Mac"
             reset()
             alert = "\(name) isn’t accepting new devices right now. Try again in a few minutes."
         case .pairingFailed(let attemptsLeft):
-            guard let server else { return }
-            state = .pairing(server, attemptsLeft: attemptsLeft)
-        case .paired(let token):
-            guard let server else { return }
-            tokens.save(token, for: server.id)
+            guard case .pairing = state, exchange != nil else { return }
+            exchange = nil
+            proof = nil
+            // A device that pretends to be the Mac gets one guess at the code for each code the
+            // user types, so don't let it ask for more of them than a Mac would.
+            let left = min(attemptsLeft, Clickboard.pairingAttempts - codesTried)
+            state = .pairing(server, attemptsLeft: max(0, left))
+            if left <= 0 { end(connection, error: nil) }
+        case .paired(let macProof):
+            guard let proof else { return }
+            guard proof.matches(macProof) else {
+                reset()
+                alert = "\(server.name) couldn’t prove that it showed the code, so it may not be your Mac. Clickboard disconnected from it."
+                return
+            }
+            trustedMacs.add(server.identity)
+            isTrusted = true
         case .welcome(let apps):
-            guard let server else { return }
+            // Anyone can claim to be a Mac. Send commands, which include what the user types, only
+            // to one that proved it.
+            guard isTrusted else { return }
             installedApps = apps
             state = .connected(server)
         case .status(let status):
+            guard isConnected else { return }
             self.status = status
             let running = Set(status.runningApps.map(\.processID))
             appIcons = appIcons.filter { running.contains($0.key) }
         case .appIcons(let icons):
+            guard isConnected else { return }
             for icon in icons { appIcons[icon.processID] = icon.png }
         case .commandFailed(let message):
+            guard isConnected else { return }
             alert = message
         }
     }
@@ -208,6 +268,10 @@ public final class RemoteClient {
         case .disconnected:
             break
         case .connecting(let name):
+            if case .unsupportedVersion = error as? ProtocolError {
+                alert = "\(name) runs a different version of Clickboard. Update Clickboard on both devices."
+                return
+            }
             alert = "Couldn’t connect to \(name). Check that Clickboard is running on the Mac and that both devices are on the same network."
         case .pairing(let server, let attemptsLeft):
             alert = attemptsLeft == 0
@@ -235,7 +299,10 @@ public final class RemoteClient {
         connection = nil
         outbox = nil
         server = nil
-        sentToken = false
+        isTrusted = false
+        exchange = nil
+        proof = nil
+        codesTried = 0
         state = .disconnected
         status = ServerStatus()
         appIcons = [:]

@@ -67,25 +67,44 @@ message is a Communicate message that holds JSON, for example:
 `ClientMessage` and `ServerMessage` in
 [Messages.swift](ClickboardKit/Sources/ClickboardKit/Messages.swift) define every message.
 
-1. The Mac sends `hello` with its name and identifier.
-2. An iPhone that paired before sends `authenticate` with the token it saved. Otherwise it sends
-   `requestPairing`, and the Mac shows a six-digit code.
-3. The iPhone sends the code with `pair`. The Mac replies with `paired` and a new token. After
-   three wrong codes, the Mac closes the connection. After ten wrong codes within ten minutes
-   from all phones together, or while three phones are waiting for a code, it replies to new
-   requests with `pairingUnavailable`.
+Communicate encrypts the connection, and tells each side the other's name and the public key that
+the other side has proved to have.
+
+1. An iPhone that has paired with a Mac that has this key sends `resume`. The Mac lets it in if it
+   has paired with an iPhone that has the iPhone's key. Otherwise the iPhone sends
+   `requestPairing`, and the Mac shows a six-digit code and sends `pairingRequired`.
+2. When the user types the code, the two sides check it with Communicate's `CodeExchange`, which
+   doesn't send the code. The iPhone sends `pairingShare`, the Mac answers with `pairingShare`,
+   and the iPhone sends `pairingProof`. If the code was right, the Mac remembers the iPhone's key
+   and answers with `paired`, which holds the Mac's own proof. The iPhone checks it and remembers
+   the Mac's key. If the code was wrong, the Mac answers with `pairingFailed`.
+3. After three wrong codes, the Mac closes the connection. After ten wrong codes within ten
+   minutes from all phones together, or while three phones are waiting for a code, it replies to
+   new requests with `pairingUnavailable`.
 4. The Mac sends `welcome` with the apps it can open, then `status` with its volume and running
    apps, and `status` again whenever they change. It sends each running app's icon once, in
    `appIcons`.
 5. The iPhone sends a `command` for each thing the user does.
 
-The Mac closes the connection if an iPhone that hasn't paired sends a command.
+The Mac closes the connection if an iPhone that it hasn't let in sends a command. The iPhone
+sends no commands to a Mac that it hasn't paired with.
 
 ### Security
 
-The connection is not encrypted. Someone who can record traffic on your network can read what
-you type and copy the pairing token. Use Clickboard on networks you trust, and don't type
-passwords with it.
+Everything the apps send is encrypted, including what you type. The keys combine P-256 with the
+post-quantum method ML-KEM-768. Someone who records the connection can still see when and how much
+you type, and Bonjour announces the Mac's name to the network.
+
+The pairing code also protects against a device that pretends to be your Mac, or that sits between
+the iPhone and the Mac. Such a device can test only one guess for each code you type.
+
+The encryption uses published designs and Apple's CryptoKit, but nobody outside the project has
+reviewed it. [Communicate's protocol article](https://github.com/hughbe/Communicate/blob/master/swift/Sources/Communicate/Communicate.docc/Protocol.md)
+describes it.
+
+Each app keeps its secret key in the keychain. If you rebuild the Mac app without a signing team,
+macOS treats it as a different app and asks whether it may use the key. Choose **Always Allow**. If
+you don't allow it, every iPhone has to pair again.
 
 ## Tests
 

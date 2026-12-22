@@ -66,10 +66,32 @@ struct EndToEndTests {
     let host = RecordingHost()
     let pairing = PairingStore(defaults: UserDefaults(suiteName: "ClickboardTests-\(UUID())")!)
     let server: RemoteServer
-    let tokens = InMemoryTokenStore()
+    let mac = DeviceIdentity()
+    let phone = DeviceIdentity()
+    let trustedMacs = Self.noMacs()
 
     init() {
-        server = RemoteServer(info: ServerInfo(id: UUID(), name: "Test Mac"), host: host, pairing: pairing, advertise: false)
+        server = RemoteServer(name: "Test Mac", identity: mac, host: host, pairing: pairing, advertise: false)
+    }
+
+    private static func noMacs() -> TrustedMacs {
+        TrustedMacs(defaults: UserDefaults(suiteName: "ClickboardTests-\(UUID())")!)
+    }
+
+    /// A client with the identity and the trusted Macs of the same phone each time.
+    private func makeClient(name: String = "Phone") -> RemoteClient {
+        RemoteClient(name: name, identity: { [phone] in phone }, trustedMacs: trustedMacs)
+    }
+
+    /// Connects `client` and waits until the Mac shows a code.
+    private func requestCode(_ client: RemoteClient, port: UInt16) async throws -> String {
+        client.connect(host: "127.0.0.1", port: port)
+        await eventually { if case .pairing = client.state { true } else { false } }
+        return try #require(server.pairingRequests.first?.code)
+    }
+
+    private func wrongCode(insteadOf code: String) -> String {
+        code == "000000" ? "111111" : "000000"
     }
 
     private func startServer() async throws -> UInt16 {
@@ -83,7 +105,7 @@ struct EndToEndTests {
         let port = try await startServer()
         defer { server.stop() }
 
-        let client = RemoteClient(name: "Test iPhone", tokens: tokens)
+        let client = makeClient(name: "Test iPhone")
         client.connect(host: "127.0.0.1", port: port)
         await eventually { if case .pairing = client.state { true } else { false } }
         let request = try #require(server.pairingRequests.first)
@@ -110,8 +132,8 @@ struct EndToEndTests {
         client.disconnect()
         await eventually { server.clients.isEmpty }
 
-        // The saved token lets the phone back in without a code.
-        let again = RemoteClient(name: "Test iPhone", tokens: tokens)
+        // Its identity lets the phone back in without a code.
+        let again = makeClient(name: "Test iPhone")
         again.connect(host: "127.0.0.1", port: port)
         await eventually { again.isConnected }
         #expect(server.pairingRequests.isEmpty)
@@ -123,15 +145,16 @@ struct EndToEndTests {
         let port = try await startServer()
         defer { server.stop() }
 
-        let client = RemoteClient(name: "Guesser", tokens: tokens)
+        let client = makeClient(name: "Guesser")
         client.connect(host: "127.0.0.1", port: port)
         await eventually { !server.pairingRequests.isEmpty }
         let code = try #require(server.pairingRequests.first?.code)
-        let wrong = code == "000000" ? "111111" : "000000"
+        let wrong = wrongCode(insteadOf: code)
 
         client.pair(code: wrong)
         await eventually { if case .pairing(_, attemptsLeft: 2) = client.state { true } else { false } }
         client.pair(code: wrong)
+        await eventually { if case .pairing(_, attemptsLeft: 1) = client.state { true } else { false } }
         client.pair(code: wrong)
         await eventually { client.state == .disconnected }
         #expect(client.alert?.contains("too many times") == true)
@@ -139,12 +162,12 @@ struct EndToEndTests {
         await eventually { server.clients.isEmpty }
     }
 
-    @Test("A phone that forgot its token, or was forgotten, must pair again")
+    @Test("A phone that the Mac forgot must pair again")
     func forgottenDevice() async throws {
         let port = try await startServer()
         defer { server.stop() }
 
-        let client = RemoteClient(name: "Phone", tokens: tokens)
+        let client = makeClient()
         client.connect(host: "127.0.0.1", port: port)
         await eventually { !server.pairingRequests.isEmpty }
         client.pair(code: server.pairingRequests[0].code)
@@ -163,7 +186,7 @@ struct EndToEndTests {
         let port = try await startServer()
         defer { server.stop() }
 
-        let client = RemoteClient(name: "Phone", tokens: tokens)
+        let client = makeClient()
         client.connect(host: "127.0.0.1", port: port)
         await eventually { !server.pairingRequests.isEmpty }
         client.pair(code: server.pairingRequests[0].code)
@@ -199,7 +222,7 @@ struct EndToEndTests {
 
     /// Connects a new phone and pairs it.
     private func pairedClient(port: UInt16) async -> RemoteClient {
-        let client = RemoteClient(name: "Phone", tokens: tokens)
+        let client = makeClient()
         client.connect(host: "127.0.0.1", port: port)
         await eventually { !server.pairingRequests.isEmpty }
         client.pair(code: server.pairingRequests.first?.code ?? "")
@@ -212,13 +235,18 @@ struct EndToEndTests {
         let port = try await startServer()
         defer { server.stop() }
 
-        let client = RemoteClient(name: "Guesser", tokens: tokens)
+        let client = makeClient(name: "Guesser")
         var wrongCodes = 0
         while wrongCodes < RemoteServer.wrongCodeLimit {
             client.connect(host: "127.0.0.1", port: port)
             await eventually { if case .pairing = client.state { true } else { false } }
             let code = try #require(server.pairingRequests.first?.code)
-            for _ in 0..<RemoteServer.pairingAttempts { client.pair(code: code == "000000" ? "111111" : "000000") }
+            for attempt in 1...RemoteServer.pairingAttempts {
+                client.pair(code: wrongCode(insteadOf: code))
+                await eventually {
+                    if case .pairing(_, attemptsLeft: RemoteServer.pairingAttempts - attempt) = client.state { true } else { client.state == .disconnected }
+                }
+            }
             wrongCodes += RemoteServer.pairingAttempts
             await eventually { client.state == .disconnected && server.clients.isEmpty }
         }
@@ -228,11 +256,178 @@ struct EndToEndTests {
         #expect(server.pairingRequests.isEmpty)
     }
 
+    @Test("Starting many checks without finishing them uses up the attempts too")
+    func abandonedChecks() async throws {
+        let port = try await startServer()
+        defer { server.stop() }
+        let connection = Communicator(serviceType: Clickboard.serviceType, name: "Guesser").connect(host: "127.0.0.1", port: port)
+        try await connection.send(.clickboard(ClientMessage.requestPairing))
+        for _ in 0...RemoteServer.pairingAttempts {
+            let exchange = try await connection.codeExchange(code: "000000", role: .typesCode)
+            try await connection.send(.clickboard(ClientMessage.pairingShare(value: exchange.share)))
+        }
+        var shares = 0
+        while let message = try await connection.receive() {
+            if case .pairingShare = try message.decode(ServerMessage.self) { shares += 1 }
+        }
+        #expect(shares == RemoteServer.pairingAttempts)
+        await eventually { server.clients.isEmpty }
+    }
+
+    @Test("A phone with another identity can't resume, even with a paired phone's name")
+    func impostorPhone() async throws {
+        let port = try await startServer()
+        defer { server.stop() }
+        let client = await pairedClient(port: port)
+        client.disconnect()
+        await eventually { server.clients.isEmpty }
+
+        let connection = Communicator(serviceType: Clickboard.serviceType, name: "Phone").connect(host: "127.0.0.1", port: port)
+        try await connection.send(.clickboard(ClientMessage.resume))
+        let reply = try #require(try await connection.receive()).decode(ServerMessage.self)
+        #expect(reply == .pairingRequired)
+        try await connection.send(.clickboard(ClientMessage.command(.type(text: "no"))))
+        while try await connection.receive() != nil {}
+        #expect(host.commands.isEmpty)
+    }
+
+    /// Runs a server that isn't Clickboard's while `body` runs, and passes it the port.
+    private func withRogueMac(
+        identity: DeviceIdentity = DeviceIdentity(),
+        handler: @escaping @Sendable (Connection) async throws -> Void,
+        body: (UInt16) async throws -> Void
+    ) async throws {
+        let (ports, continuation) = AsyncStream.makeStream(of: UInt16.self)
+        let communicator = Communicator(serviceType: Clickboard.serviceType, name: "Test Mac", identity: identity)
+        let listener = Task {
+            try await communicator.publish(advertise: false, onStateChange: {
+                if case .ready(let port?) = $0 { continuation.yield(port) }
+            }, handler: handler)
+        }
+        defer { listener.cancel() }
+        for await port in ports {
+            try await body(port)
+            return
+        }
+    }
+
+    @Test("A Mac that skips pairing isn't trusted, so nothing the user types is sent to it")
+    func rogueWelcome() async throws {
+        try await withRogueMac { connection in
+            try await connection.send(.clickboard(ServerMessage.welcome(installedApps: [])))
+            try await connection.send(.clickboard(ServerMessage.paired(proof: Data(count: 32))))
+            try await connection.send(.clickboard(ServerMessage.welcome(installedApps: [])))
+            while let message = try await connection.receive() {
+                #expect(try message.decode(ClientMessage.self) == .requestPairing)
+            }
+        } body: { port in
+            let client = makeClient()
+            client.connect(host: "127.0.0.1", port: port)
+            try await Task.sleep(for: .milliseconds(500))
+            #expect(!client.isConnected)
+            client.send(.type(text: "secret"))
+            client.disconnect()
+            try await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
+    @Test("A Mac that accepts any code is caught, because it can't prove that it knows the code")
+    func rogueAcceptsAnyCode() async throws {
+        let rogue = DeviceIdentity()
+        try await withRogueMac(identity: rogue) { connection in
+            while let message = try await connection.receive() {
+                switch try message.decode(ClientMessage.self) {
+                case .requestPairing:
+                    try await connection.send(.clickboard(ServerMessage.pairingRequired))
+                case .pairingShare:
+                    let guess = try await connection.codeExchange(code: "999999", role: .showsCode)
+                    try await connection.send(.clickboard(ServerMessage.pairingShare(value: guess.share)))
+                case .pairingProof(let value):
+                    // Echoing the phone's proof is the best it can do.
+                    try await connection.send(.clickboard(ServerMessage.paired(proof: value)))
+                    try await connection.send(.clickboard(ServerMessage.welcome(installedApps: [])))
+                default: Issue.record("The phone sent \(message)")
+                }
+            }
+        } body: { port in
+            let client = makeClient()
+            client.connect(host: "127.0.0.1", port: port)
+            await eventually { if case .pairing = client.state { true } else { false } }
+            client.pair(code: "123456")
+            await eventually { client.state == .disconnected }
+            #expect(client.alert?.contains("may not be your Mac") == true)
+            #expect(!trustedMacs.contains(rogue.publicIdentity))
+        }
+    }
+
+    @Test("The phone stops after three wrong codes, even if the Mac asks for more")
+    func rogueKeepsAsking() async throws {
+        try await withRogueMac { connection in
+            while let message = try await connection.receive() {
+                switch try message.decode(ClientMessage.self) {
+                case .requestPairing: try await connection.send(.clickboard(ServerMessage.pairingRequired))
+                case .pairingShare: try await connection.send(.clickboard(ServerMessage.pairingFailed(attemptsLeft: 99)))
+                default: break
+                }
+            }
+        } body: { port in
+            let client = makeClient()
+            client.connect(host: "127.0.0.1", port: port)
+            for left in [2, 1] {
+                await eventually { if case .pairing = client.state { true } else { false } }
+                client.pair(code: "123456")
+                await eventually { if case .pairing(_, attemptsLeft: left) = client.state { true } else { false } }
+            }
+            client.pair(code: "123456")
+            await eventually { client.state == .disconnected }
+            #expect(client.alert?.contains("too many times") == true)
+        }
+    }
+
+    @Test("A device between the phone and the Mac can't pair with either of them")
+    func machineInTheMiddle() async throws {
+        let port = try await startServer()
+        defer { server.stop() }
+        let attacker = DeviceIdentity()
+        try await withRogueMac(identity: attacker) { victim in
+            let onward = Communicator(serviceType: Clickboard.serviceType, name: "Phone", identity: attacker).connect(host: "127.0.0.1", port: port)
+            try await withThrowingTaskGroup { group in
+                group.addTask { while let message = try await victim.receive() { try await onward.send(message) } }
+                group.addTask { while let message = try await onward.receive() { try await victim.send(message) } }
+                try await group.next()
+                group.cancelAll()
+            }
+        } body: { rogue in
+            let client = makeClient()
+            // The user reads the right code from the real Mac and types it.
+            let code = try await requestCode(client, port: rogue)
+            client.pair(code: code)
+            await eventually { if case .pairing(_, attemptsLeft: 2) = client.state { true } else { false } }
+            #expect(pairing.devices.isEmpty)
+            #expect(!trustedMacs.contains(attacker.publicIdentity))
+            client.disconnect()
+        }
+    }
+
+    @Test("Pairing again replaces the earlier pairing")
+    func pairingTwice() async throws {
+        let port = try await startServer()
+        defer { server.stop() }
+        let client = await pairedClient(port: port)
+        client.disconnect()
+        await eventually { server.clients.isEmpty }
+        trustedMacs.remove(mac.publicIdentity)
+        client.pair(code: try await requestCode(client, port: port))
+        await eventually { client.isConnected }
+        #expect(pairing.devices.count == 1)
+        client.disconnect()
+    }
+
     @Test("Only a few phones can wait for a code at once")
     func manyRequests() async throws {
         let port = try await startServer()
         defer { server.stop() }
-        let clients = (0..<5).map { RemoteClient(name: "Phone \($0)", tokens: InMemoryTokenStore()) }
+        let clients = (0..<5).map { RemoteClient(name: "Phone \($0)", identity: { DeviceIdentity() }, trustedMacs: Self.noMacs()) }
         for client in clients { client.connect(host: "127.0.0.1", port: port) }
         await eventually { clients.count { $0.alert != nil } == 2 }
         #expect(server.pairingRequests.count == RemoteServer.pairingRequestLimit)
