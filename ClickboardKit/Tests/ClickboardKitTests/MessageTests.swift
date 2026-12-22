@@ -30,6 +30,7 @@ struct MessageTests {
             ], id: 3), .stop(id: 3),
             .begin(purpose: .task), .run(steps: [], onlyIn: InstalledApp(bundleID: "a", name: "A"), id: 4),
             .startFile(name: "a.txt", size: 12, id: 5),
+            .openLink(url: URL(string: "https://example.com/a?b=c#d")!, id: 6),
         ]
         for command in commands {
             #expect(try Message.clickboard(command).decode(RemoteCommand.self) == command)

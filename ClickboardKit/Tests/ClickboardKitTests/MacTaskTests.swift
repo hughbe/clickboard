@@ -119,6 +119,32 @@ struct MacTaskTests {
         }
     }
 
+    @Test("A web link opens on the Mac while the remote stays connected")
+    func opensLink() async throws {
+        defer { cleanUp() }
+        try await connect()
+        let link = try #require(URL(string: "https://example.com/caf%C3%A9?q=a%20b#part"))
+        let task = try await client.openTask()
+        try await task.open(link)
+        #expect(host.commands == [.openLink(url: link, id: 1)])
+        await task.close()
+        #expect(client.isConnected)
+    }
+
+    @Test("Links that aren't to the web are refused", arguments: [
+        "file:///Applications/Calculator.app", "mailto:someone@example.com", "x-apple.systempreferences:", "javascript:alert(1)", "https://", "example.com",
+    ])
+    func refusesOtherLinks(link: String) async throws {
+        defer { cleanUp() }
+        try await connect()
+        let task = try await client.openTask()
+        await #expect(throws: MacTaskError("Clickboard can open only web links on the Mac.")) {
+            try await task.open(try #require(URL(string: link)))
+        }
+        #expect(host.commands.isEmpty)
+        await task.close()
+    }
+
     @Test("Files arrive whole, and never replace one another", arguments: [0, 1, 1 << 20, 3 << 20 + 7])
     func sendsFiles(size: Int) async throws {
         defer { cleanUp() }

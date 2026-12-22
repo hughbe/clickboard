@@ -12,6 +12,8 @@ Clickboard turns an iPhone into a trackpad, keyboard and remote control for a Ma
   button.
 - **Send files**: also on the Keyboard page, choose photos, videos or other files, and they are saved
   in the Mac's Downloads folder.
+- **Share to your Mac**: choose Clickboard in the share sheet of another iPhone app. Photos, videos and
+  files are saved in the Mac's Downloads folder, and web links open in the Mac's browser.
 - **Your own buttons**: on the Buttons page, make buttons that press a shortcut, open an app or type
   some text. Choose each button's name, icon, color and place on the page. A button can show always,
   or only while one app is in front on the Mac. It can also do several things in order, such as open
@@ -42,8 +44,8 @@ your local copy of its folder into the Xcode project. Xcode then uses that copy.
    opens in System Settings. The list is called **Device Control and Data Access** on macOS 27
    and **Accessibility** on macOS 26. If the app isn't listed, click **+** and choose it. macOS
    ignores the app's pointer and key events until you do.
-4. Select your team under Signing & Capabilities for the **Clickboard** and **Clickboard Controls**
-   targets, then run the **Clickboard** scheme on your iPhone.
+4. Select your team under Signing & Capabilities for the **Clickboard**, **Clickboard Controls** and
+   **Clickboard Share** targets, then run the **Clickboard** scheme on your iPhone.
 5. Choose your Mac on the iPhone and type the code that the Mac shows.
 
 The first time you copy from the Mac, macOS may ask whether Clickboard Server may paste from other
@@ -77,13 +79,27 @@ The iPhone connects to the Mac that it last used, and has to be unlocked. If a b
 one app is in front, that app has to be in front here too. If a button doesn't work, its control shows
 a warning triangle until the button works again or you open Clickboard.
 
+## Share to your Mac
+
+Pair the iPhone with the Mac in the app first. Then tap the share button in another app, such as Photos,
+Files or Safari, and choose **Clickboard**. If it isn't in the row of apps, tap **More**.
+
+If you have paired with one Mac, Clickboard sends the items straight away. With several, it asks which
+one to use. Keep the sheet open until it closes by itself, because iOS may stop it when you leave.
+
+Clickboard doesn't send folders or plain text. Compress a folder in the Files app first, and use the
+shared clipboard for text.
+
 ## Folders
 
 | Folder | Contents |
 | ------ | -------- |
 | `iOS` | The iPhone app |
 | `Controls` | The extension with the control for Control Center |
-| `QuickAccess` | The code that the iPhone app and the extension share |
+| `ShareSheet` | The extension that other apps show in the share sheet |
+| `QuickAccess` | Running a button from outside the app, for the iPhone app and `Controls` |
+| `Sending` | Sending files and links, for the iPhone app and `ShareSheet` |
+| `Shared` | The settings and the connection that the iPhone app and both extensions use |
 | `macOS` | The Mac menu bar app |
 | `ClickboardKit` | A Swift package with the code behind both apps, and its tests |
 | `legacy/WindowsServer` | The original C# server |
@@ -117,11 +133,12 @@ message is a Communicate message that holds JSON, for example:
 4. The iPhone sends a `RemoteCommand` for each thing the user does. If the Mac can't carry one out,
    it answers with `commandFailed`.
 
-A connection for a `task` runs a button from outside the app, or sends files. It works beside the
+A connection for a `task` runs a button from outside the app, or sends files and links. It works beside the
 remote's connection, and the Mac sends only answers on it. To send a file, the iPhone sends
 `startFile` with the name and size, and then the contents in pieces of up to 1 MB. The Mac writes them
 to a temporary folder, moves the finished file to Downloads and answers with `fileReceived`. It never
-replaces a file that is already there.
+replaces a file that is already there. To open a link, the iPhone sends `openLink`, and the Mac answers
+with `finished`. The Mac opens only `http` and `https` links.
 
 If the connection drops, the iPhone connects to the same Mac again without a code. It keeps trying for
 a few minutes, and it discards what the user does in the meantime, because a click that arrives late

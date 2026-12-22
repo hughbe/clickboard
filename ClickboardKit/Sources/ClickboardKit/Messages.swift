@@ -64,6 +64,9 @@ public enum RemoteCommand: Codable, Sendable, Hashable {
     /// The Mac answers with ``ServerMessage/fileReceived(id:failure:)`` and the same number, once it
     /// has the whole file or can't save it.
     case startFile(name: String, size: Int, id: Int)
+    /// Opens a web link in the Mac's default browser. The Mac answers with
+    /// ``ServerMessage/finished(id:failure:)`` and the same number. It refuses links of other kinds.
+    case openLink(url: URL, id: Int)
 
     enum KeyCodingKeys: String, CodingKey {
         case _0 = "key"
@@ -105,8 +108,9 @@ public enum ServerMessage: Codable, Sendable, Hashable {
     case appIcons([AppIcon])
     /// A command could not be carried out. The message is written for the user.
     case commandFailed(message: String)
-    /// The Mac has carried out the steps of a ``RemoteCommand/run(steps:id:)`` command, or stopped
-    /// because one of them failed. The failure is written for the user.
+    /// The Mac has carried out a ``RemoteCommand/run(steps:onlyIn:id:)`` or
+    /// ``RemoteCommand/openLink(url:id:)`` command, or stopped because something failed. The failure is
+    /// written for the user.
     case finished(id: Int, failure: String?)
     /// The Mac has saved the file of a ``RemoteCommand/startFile(name:size:id:)`` command, or couldn't.
     /// The failure is written for the user.

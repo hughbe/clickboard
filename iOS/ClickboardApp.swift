@@ -3,20 +3,11 @@ import SwiftUI
 
 @main
 struct ClickboardApp: App {
-    @State private var client = RemoteClient(name: Phone.name, identity: Phone.identity, trustedMacs: Phone.trustedMacs)
+    @State private var client = RemoteClient(name: Phone.name, identity: Phone.identity, trustedMacs: Phone.trustedMacs, defaults: .shared)
     @State private var link: ConnectionLink?
     /// The link that the user agreed to follow, until the sheet that asked has closed.
     @State private var acceptedLink: ConnectionLink?
     @Environment(\.scenePhase) private var scenePhase
-
-    init() {
-        // Buttons used to be saved where the controls can't read them.
-        let earlier = UserDefaults.standard
-        if let buttons = earlier.string(forKey: CustomButtons.settingsKey) {
-            if CustomButtons.saved.all.isEmpty { UserDefaults.shared.set(buttons, forKey: CustomButtons.settingsKey) }
-            earlier.removeObject(forKey: CustomButtons.settingsKey)
-        }
-    }
 
     var body: some Scene {
         WindowGroup {

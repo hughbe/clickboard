@@ -2,8 +2,17 @@ import ClickboardKit
 import Foundation
 
 extension UserDefaults {
-    /// Settings that the app shares with its controls, which run in a process of their own.
-    nonisolated(unsafe) static let shared = UserDefaults(suiteName: "group.com.hughbe.Clickboard") ?? .standard
+    /// Settings that the app shares with its extensions, which run in processes of their own.
+    nonisolated(unsafe) static let shared: UserDefaults = {
+        guard let shared = UserDefaults(suiteName: "group.com.hughbe.Clickboard") else { return .standard }
+        // Earlier versions of the app saved these where the extensions can't read them.
+        for key in [CustomButtons.settingsKey, "trustedDevices", "lastMacAddress"] {
+            guard let value = UserDefaults.standard.object(forKey: key) else { continue }
+            if shared.object(forKey: key) == nil { shared.set(value, forKey: key) }
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        return shared
+    }()
 }
 
 /// The buttons that failed when they were last run from outside the app.

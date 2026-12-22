@@ -129,6 +129,8 @@ public final class MacHostController: HostController {
             while !app.isFinishedLaunching, !app.isTerminated, ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(50))
             }
+        case .openLink(let url, _):
+            _ = try await NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration())
         case .power(let action):
             try perform(action)
         case .begin, .run, .stop, .setClipboard, .getClipboard, .startFile:
