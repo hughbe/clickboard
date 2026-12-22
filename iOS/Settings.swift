@@ -14,6 +14,7 @@ enum SettingsKey {
     /// Points per metre. Sliding the iPhone about 12 cm crosses a MacBook's screen.
     static let defaultTableSensitivity = 12_000.0
     static let haptics = "haptics"
+    static let presentationTimer = "presentationTimer"
     static let background = "background"
 }
 

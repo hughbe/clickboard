@@ -25,7 +25,13 @@ struct AirMousePage: View {
                 }
                 .pickerStyle(.segmented)
                 switch mode {
-                case .point: PointingPad()
+                case .point:
+                    PointingPad()
+                    Text("Hold the pad and turn your iPhone to move the pointer. Let go to stop, so you can reposition your hand.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    MouseButtons()
                 case .table: TablePad()
                 }
             } else {
@@ -53,7 +59,7 @@ struct AirMousePage: View {
 }
 
 /// Moves the pointer by turning the iPhone, while a finger holds the pad.
-private struct PointingPad: View {
+struct PointingPad: View {
     @Environment(RemoteClient.self) private var client
     @AppStorage(SettingsKey.airMouseSensitivity) private var sensitivity = SettingsKey.defaultAirMouseSensitivity
     @State private var isPointing = false
@@ -79,10 +85,5 @@ private struct PointingPad: View {
             }
         }
         .onDisappear { isPointing = false }
-        Text("Hold the pad and turn your iPhone to move the pointer. Let go to stop, so you can reposition your hand.")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-        MouseButtons()
     }
 }
