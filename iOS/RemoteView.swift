@@ -145,13 +145,17 @@ struct PressButton: View {
 /// The left and right mouse buttons, side by side.
 struct MouseButtons: View {
     @Environment(RemoteClient.self) private var client
+    /// Called just before a button is pressed or released.
+    var onChange: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 12) {
             PressButton(title: "Left Click") { pressed in
+                onChange()
                 client.send(.mouse(button: .left, action: pressed ? .press : .release))
             }
             PressButton(title: "Right Click") { pressed in
+                onChange()
                 client.send(.mouse(button: .right, action: pressed ? .press : .release))
             }
         }
