@@ -112,7 +112,8 @@ struct ReconnectionTests {
             name: "Phone",
             identity: { identity },
             trustedMacs: TrustedDevices(defaults: nil),
-            reconnectionPolicy: ReconnectionPolicy(maximumAttempts: attempts, attemptTimeout: .seconds(5), maximumDelay: .milliseconds(20))
+            reconnectionPolicy: ReconnectionPolicy(maximumAttempts: attempts, attemptTimeout: .seconds(5), maximumDelay: .milliseconds(20)),
+            defaults: nil
         )
     }
 
@@ -311,6 +312,8 @@ struct ReconnectionTests {
             }, handler: { connection in
                 let number = accepted.withLock { $0 += 1; return $0 }
                 try await mac.admit(connection)
+                // The phone says what the connection is for.
+                _ = try await connection.receive()
                 if number == 1 {
                     try await connection.send(.clickboard(ServerMessage.welcome(installedApps: [])))
                     // Waits until the phone has read the welcome and answered.
