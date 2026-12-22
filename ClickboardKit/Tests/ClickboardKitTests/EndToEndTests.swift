@@ -63,10 +63,13 @@ final class RecordingHost: HostController {
         return Data("icon \(processID)".utf8)
     }
 
-    /// What ``captureScreen(_:)`` returns for each display.
+    /// What ``captureScreen(_:withSound:)`` returns for each display.
     var onCapture: ((UInt32?) throws -> ScreenCapture)?
+    /// Whether each call asked for sound.
+    var soundRequests: [Bool] = []
 
-    func captureScreen(_ display: UInt32?) async throws -> ScreenCapture {
+    func captureScreen(_ display: UInt32?, withSound: Bool) async throws -> ScreenCapture {
+        soundRequests.append(withSound)
         guard let onCapture else { throw HostError("The Mac has no display to show.") }
         return try onCapture(display)
     }

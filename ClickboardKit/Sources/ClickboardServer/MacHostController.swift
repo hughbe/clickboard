@@ -94,13 +94,13 @@ public final class MacHostController: HostController {
 
     // MARK: HostController
 
-    public func captureScreen(_ display: UInt32?) async throws -> ScreenCapture {
+    public func captureScreen(_ display: UInt32?, withSound: Bool) async throws -> ScreenCapture {
         // Asking adds this app to the list in System Settings, and shows a prompt the first time.
         needsScreenAccess = !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess()
         guard !needsScreenAccess else {
             throw HostError("To show the screen here, allow Clickboard Server to record it. On the Mac, open System Settings > Privacy & Security > Screen & System Audio Recording. Then try again.")
         }
-        return try await ScreenRecorder.capture(display)
+        return try await ScreenRecorder.capture(display, withSound: withSound)
     }
 
     public func perform(_ command: RemoteCommand) async throws {
@@ -154,7 +154,7 @@ public final class MacHostController: HostController {
             _ = try await NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration())
         case .power(let action):
             try perform(action)
-        case .begin, .run, .stop, .setClipboard, .getClipboard, .startFile, .showScreen, .screenShown:
+        case .begin, .run, .stop, .setClipboard, .getClipboard, .startFile, .showScreen, .screenShown, .soundReceived:
             // The server handles these itself, because the phone expects an answer.
             break
         }

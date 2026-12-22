@@ -28,6 +28,8 @@ public final class ScreenStream {
     public private(set) var displayID: UInt32?
     /// Called with each frame, in order.
     @ObservationIgnored public var onPacket: ((VideoPacket) -> Void)?
+    /// Called with each piece of sound, in order.
+    @ObservationIgnored public var onSound: ((SoundPacket) -> Void)?
 
     private let connection: Connection
     @ObservationIgnored private var reader: Task<Void, Never>?
@@ -58,6 +60,12 @@ public final class ScreenStream {
     }
 
     private func receive(_ message: Message) {
+        if message.contentType == .audio {
+            guard let packet = SoundPacket(message.content) else { return }
+            outbox.enqueue(.soundReceived(packet: packet.number))
+            onSound?(packet)
+            return
+        }
         if message.contentType == .data {
             guard let packet = VideoPacket(message.content) else { return }
             state = .showing
@@ -77,10 +85,11 @@ public final class ScreenStream {
 
     /// Asks for a display, or the main one if `display` is `nil`. The next frame is a keyframe, so this
     /// also starts the picture again after the phone couldn't decode it.
-    public func show(_ display: UInt32? = nil) {
+    public func show(_ display: UInt32? = nil, withSound: Bool = false) {
         guard state != .ended else { return }
-        state = .starting
-        outbox.enqueue(.showScreen(display: display))
+        // Keep the picture if only the sound changes.
+        if state != .showing || display != displayID { state = .starting }
+        outbox.enqueue(.showScreen(display: display, withSound: withSound))
     }
 
     /// Tells the Mac that the phone is ready for another frame.
@@ -91,6 +100,7 @@ public final class ScreenStream {
     /// Stops the video and says goodbye to the Mac.
     public func close() {
         onPacket = nil
+        onSound = nil
         outbox.finish()
     }
 }

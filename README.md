@@ -5,7 +5,7 @@ Clickboard turns an iPhone into a trackpad, keyboard and remote control for a Ma
 - **Trackpad**: move the pointer, tap to click, tap with two fingers to right-click, drag two
   fingers to scroll, and touch and hold to drag.
 - **See the Mac's screen**: on the Trackpad page, tap **Show Screen** for a live picture of the Mac that
-  also works as a trackpad.
+  also works as a trackpad. The iPhone can play the Mac's sound as well.
 - **Air mouse**: hold the pad and point the iPhone to move the pointer. The experimental Table
   mode follows the iPhone as you slide it on a table, in short, quick strokes.
 - **Keyboard**: type with the iPhone's keyboard, press keys it lacks, and use shortcuts.
@@ -87,12 +87,17 @@ Tap **Show Screen** on the Trackpad page. Drag anywhere on the picture to move t
 click, as on the trackpad. Pinch to zoom in, and the picture then follows the pointer. The keyboard
 button types on the Mac. If the Mac has several displays, another button switches between them.
 
+The speaker button plays the Mac's sound on the iPhone, a moment after the Mac plays it. It is off each
+time you open the picture. The Mac keeps playing the sound too, so turn down its volume if you want to
+hear only the iPhone.
+
 The first time, macOS asks whether Clickboard Server can record the screen. Allow it in System Settings,
 under **Privacy & Security > Screen & System Audio Recording**. macOS may ask you to quit Clickboard and
 open it again. It may also ask again from time to time.
 
-While an iPhone shows the screen, Clickboard's menu on the Mac names it. The Mac stops capturing when
-you close the picture, or five seconds after the iPhone stops answering. The picture has no sound.
+While an iPhone shows the screen, Clickboard's menu on the Mac names it and says whether it can hear the
+sound. The Mac captures sound only while the speaker button is on. It stops capturing when you close the
+picture, or five seconds after the iPhone stops answering.
 
 ## Share to your Mac
 
@@ -162,6 +167,11 @@ each frame as a message of the type `public.data` with HEVC video, up to 30 time
 the screen changes. `VideoPacket` describes the format. The iPhone confirms each frame with
 `screenShown`. At most three frames can be unconfirmed, and after that the Mac waits and continues with
 the newest one.
+
+If `showScreen` asks for sound, the Mac also sends messages of the type `public.audio`, each with about
+20 milliseconds of 48 kHz stereo sound that isn't compressed. `SoundPacket` describes the format. The Mac
+leaves out silence. The iPhone confirms the pieces with `soundReceived`, and the Mac leaves sound out
+while about a second of it is unconfirmed. The iPhone collects 0.1 seconds before it starts to play.
 
 If the connection drops, the iPhone connects to the same Mac again without a code. It keeps trying for
 a few minutes, and it discards what the user does in the meantime, because a click that arrives late

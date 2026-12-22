@@ -31,7 +31,7 @@ struct MessageTests {
             .begin(purpose: .task), .run(steps: [], onlyIn: InstalledApp(bundleID: "a", name: "A"), id: 4),
             .startFile(name: "a.txt", size: 12, id: 5),
             .openLink(url: URL(string: "https://example.com/a?b=c#d")!, id: 6),
-            .begin(purpose: .screen), .showScreen(), .showScreen(display: 2), .screenShown(frame: 9),
+            .begin(purpose: .screen), .showScreen(), .showScreen(display: 2, withSound: true), .screenShown(frame: 9), .soundReceived(packet: 8),
         ]
         for command in commands {
             #expect(try Message.clickboard(command).decode(RemoteCommand.self) == command)
