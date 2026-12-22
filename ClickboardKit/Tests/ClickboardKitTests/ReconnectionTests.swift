@@ -137,10 +137,14 @@ struct ReconnectionTests {
     }
 
     /// Checks that the phone has stopped making connections.
-    private func expectNoMoreTries(_ relay: Relay) async throws {
+    ///
+    /// - Parameter stoppedDuringTry: Whether the phone may have been in the middle of a try when it was
+    ///   stopped. That connection can still reach the relay. A phone that keeps trying makes many more,
+    ///   because it waits at most 20 milliseconds between tries.
+    private func expectNoMoreTries(_ relay: Relay, stoppedDuringTry: Bool = false) async throws {
         let before = relay.accepted
         try await Task.sleep(for: .milliseconds(400))
-        #expect(relay.accepted == before)
+        #expect(relay.accepted <= before + (stoppedDuringTry ? 1 : 0))
     }
 
     @Test("After a drop the phone connects again without a code, and commands sent meanwhile are discarded")
@@ -229,7 +233,7 @@ struct ReconnectionTests {
         await eventually { isReconnecting(client) }
         client.disconnect()
         #expect(client.state == .disconnected && client.alert == nil && client.status.runningApps.isEmpty)
-        try await expectNoMoreTries(relay)
+        try await expectNoMoreTries(relay, stoppedDuringTry: true)
 
         // Connecting by hand still needs no code. A new connection replaces the search for the old one.
         let port = try #require(server.listeningPort)
@@ -245,7 +249,7 @@ struct ReconnectionTests {
         await eventually { isReconnecting(client) }
         client.forget(try #require(client.state.mac))
         #expect(client.state == .disconnected && client.trustedMacs.all.isEmpty)
-        try await expectNoMoreTries(relay)
+        try await expectNoMoreTries(relay, stoppedDuringTry: true)
     }
 
     @Test("The phone gives up after the last try and says that the connection was lost")
