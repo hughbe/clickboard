@@ -47,13 +47,13 @@ target too gives it a signature that stays the same between builds.
 | `iOS` | The iPhone app |
 | `macOS` | The Mac menu bar app |
 | `ClickboardKit` | A Swift package with the code behind both apps, and its tests |
-| `legacy/WindowsServer` | The C# server from version 1 |
+| `legacy/WindowsServer` | The original C# server |
 
 `ClickboardKit` has two libraries. `ClickboardKit` holds the messages the two apps exchange and
 `RemoteClient`, the iPhone's connection to a Mac. `ClickboardServer` holds `RemoteServer`, which
 pairs phones and receives their commands, and `MacHostController`, which carries them out.
 
-The Windows server uses the version 1 protocol, so it doesn't work with this iPhone app.
+The Windows server uses the original app's protocol, so it doesn't work with this iPhone app.
 
 ## Protocol
 
@@ -61,33 +61,24 @@ The apps connect with Communicate, using the Bonjour service type `_clickboard._
 message is a Communicate message that holds JSON, for example:
 
 ```json
-{"command":{"command":{"moveBy":{"dx":4,"dy":-2}}}}
+{"moveBy":{"dx":4,"dy":-2}}
 ```
 
-`ClientMessage` and `ServerMessage` in
+`RemoteCommand` and `ServerMessage` in
 [Messages.swift](ClickboardKit/Sources/ClickboardKit/Messages.swift) define every message.
 
-Communicate encrypts the connection, and tells each side the other's name and the public key that
-the other side has proved to have.
-
-1. An iPhone that has paired with a Mac that has this key sends `resume`. The Mac lets it in if it
-   has paired with an iPhone that has the iPhone's key. Otherwise the iPhone sends
-   `requestPairing`, and the Mac shows a six-digit code and sends `pairingRequired`.
-2. When the user types the code, the two sides check it with Communicate's `CodeExchange`, which
-   doesn't send the code. The iPhone sends `pairingShare`, the Mac answers with `pairingShare`,
-   and the iPhone sends `pairingProof`. If the code was right, the Mac remembers the iPhone's key
-   and answers with `paired`, which holds the Mac's own proof. The iPhone checks it and remembers
-   the Mac's key. If the code was wrong, the Mac answers with `pairingFailed`.
-3. After three wrong codes, the Mac closes the connection. After ten wrong codes within ten
-   minutes from all phones together, or while three phones are waiting for a code, it replies to
-   new requests with `pairingUnavailable`.
-4. The Mac sends `welcome` with the apps it can open, then `status` with its volume and running
+1. The iPhone connects to the Mac, and Communicate encrypts the connection and pairs the devices.
+   The first time, the Mac shows a six-digit code and the iPhone asks for it. After that they
+   recognize each other by their saved keys.
+2. The Mac sends `welcome` with the apps it can open, then `status` with its volume and running
    apps, and `status` again whenever they change. It sends each running app's icon once, in
    `appIcons`.
-5. The iPhone sends a `command` for each thing the user does.
+3. The iPhone sends a `RemoteCommand` for each thing the user does. If the Mac can't carry one out,
+   it answers with `commandFailed`.
 
-The Mac closes the connection if an iPhone that it hasn't let in sends a command. The iPhone
-sends no commands to a Mac that it hasn't paired with.
+The Mac closes the connection if an iPhone that it hasn't paired with sends a command. The iPhone
+sends no commands to a Mac that it hasn't paired with. After ten wrong codes in ten minutes, the Mac
+stops pairing with new iPhones for a while.
 
 ### Security
 

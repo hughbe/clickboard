@@ -1,5 +1,6 @@
 import ClickboardKit
 import Communicate
+import CommunicateUI
 import SwiftUI
 
 /// Lists the Macs running Clickboard on this network, and asks for the pairing code when a Mac
@@ -69,12 +70,7 @@ struct ConnectView: View {
             .sheet(isPresented: $isEnteringAddress) {
                 AddressView()
             }
-            .sheet(isPresented: Binding(
-                get: { if case .pairing = client.state { true } else { false } },
-                set: { if !$0, case .pairing = client.state { client.disconnect() } }
-            )) {
-                PairingView()
-            }
+            .pairingPrompt(client.pairing)
             .task {
                 do {
                     for try await peers in client.communicator.peers() {
@@ -128,61 +124,5 @@ struct AddressView: View {
             }
         }
         .presentationDetents([.medium])
-    }
-}
-
-/// Asks for the code that the Mac shows the first time this phone connects to it.
-struct PairingView: View {
-    @Environment(RemoteClient.self) private var client
-    @State private var code = ""
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 24) {
-                Image(systemName: "lock.laptopcomputer")
-                    .font(.system(size: 56))
-                    .foregroundStyle(.tint)
-                    .padding(.top, 32)
-                Text("Enter the code shown on \(client.state.name ?? "the Mac")")
-                    .font(.title3.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                Text("Pairing lets this iPhone control the Mac. You only need to do it once.")
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-
-                TextField("000000", text: $code)
-                    .font(.system(size: 40, weight: .semibold, design: .monospaced))
-                    .multilineTextAlignment(.center)
-                    .keyboardType(.numberPad)
-                    .textContentType(.oneTimeCode)
-                    .focused($isFocused)
-                    .padding(.vertical, 12)
-                    .glassEffect(in: .rect(cornerRadius: 20))
-                    .onChange(of: code) { _, new in
-                        // Some keyboards type other digits, such as Arabic ones. The Mac expects 0 to 9.
-                        let digits = String(new.compactMap(\.wholeNumberValue).filter { $0 < 10 }.map(String.init).joined().prefix(Clickboard.pairingCodeLength))
-                        if digits != new { code = digits }
-                        if digits.count == Clickboard.pairingCodeLength {
-                            client.pair(code: digits)
-                            code = ""
-                        }
-                    }
-
-                if case .pairing(_, let attemptsLeft?) = client.state {
-                    Text(attemptsLeft == 1 ? "That code was wrong. You have 1 more try." : "That code was wrong. You have \(attemptsLeft) more tries.")
-                        .foregroundStyle(.red)
-                }
-                Spacer()
-            }
-            .padding(.horizontal, 24)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) { client.disconnect() }
-                }
-            }
-            .onAppear { isFocused = true }
-        }
-        .interactiveDismissDisabled()
     }
 }
