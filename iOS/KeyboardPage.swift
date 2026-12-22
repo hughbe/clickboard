@@ -124,6 +124,9 @@ struct KeyboardPage: View {
     }
 
     private func handle(_ input: KeyInputField.Input) {
+        // The keyboard can stay open while the phone connects to the Mac again. Don't show text as
+        // typed when it isn't sent.
+        guard client.isConnected else { return }
         switch input {
         case .returnKey:
             press(.returnKey)

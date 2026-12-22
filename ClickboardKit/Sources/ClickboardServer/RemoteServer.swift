@@ -60,8 +60,8 @@ public final class RemoteServer {
     /// Counts calls to start and stop, so that a listener that was stopped can't change the
     /// state of one that started after it.
     private var listenerRun = 0
-    /// The task serving each connection, for closing one early.
-    private var sessions: [Connection.ID: Task<Void, any Error>] = [:]
+    /// The open connections and the tasks serving them, for closing one early.
+    private var sessions: [Connection.ID: (connection: Connection, task: Task<Void, any Error>)] = [:]
 
     /// Creates a server. Call ``start()`` to accept connections.
     ///
@@ -131,11 +131,36 @@ public final class RemoteServer {
         listenerState = nil
     }
 
+    /// Tells the connected phones that the Mac is closing their connections, and waits until they
+    /// know. A phone whose connection ends in any other way tries to connect again.
+    ///
+    /// Takes at most two seconds, because a phone may have left the network.
+    public func disconnectAll() async {
+        let ending = Array(sessions.values)
+        let goodbyes = Task {
+            await withTaskGroup { group in
+                for session in ending {
+                    group.addTask {
+                        await session.connection.close()
+                        _ = await session.task.result
+                    }
+                }
+            }
+        }
+        let timeout = Task {
+            guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+            goodbyes.cancel()
+            ending.forEach { $0.task.cancel() }
+        }
+        await goodbyes.value
+        timeout.cancel()
+    }
+
     /// Forgets a paired phone and closes its connection if it is connected now.
     public func forget(_ device: TrustedDevice) {
         pairing.trustedDevices.remove(device)
         for client in clients where client.deviceID == device.id {
-            sessions[client.id]?.cancel()
+            sessions[client.id]?.task.cancel()
         }
     }
 
@@ -145,7 +170,7 @@ public final class RemoteServer {
     /// stopping the listener.
     private func runSession(on connection: Connection) async throws {
         let session = Task { try await self.serve(connection) }
-        sessions[connection.id] = session
+        sessions[connection.id] = (connection, session)
         defer { sessions[connection.id] = nil }
         try await withTaskCancellationHandler {
             do {
@@ -162,6 +187,11 @@ public final class RemoteServer {
         let device = try await pairing.admit(connection)
         // The user may have forgotten the phone while it was being let in.
         guard pairing.trustedDevices.contains(device.identity) else { return }
+        // The phone has connected again, perhaps before this Mac noticed that it had gone. Ending the
+        // earlier session also releases a mouse button that the phone was holding down.
+        for client in clients where client.deviceID == device.id {
+            sessions[client.id]?.task.cancel()
+        }
         clients.append(Client(id: connection.id, name: device.name, deviceID: device.id))
         var statusUpdates: Task<Void, Never>?
         var heldButtons: Set<MouseButton> = []

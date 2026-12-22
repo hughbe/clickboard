@@ -8,6 +8,7 @@ import SwiftUI
 /// The Mac half of Clickboard. It lives in the menu bar and carries out what paired iPhones ask.
 @main
 struct ClickboardServerApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var host: MacHostController
     @State private var server: RemoteServer
     /// Why the key that identifies this Mac couldn't be read, if it couldn't.
@@ -28,6 +29,7 @@ struct ClickboardServerApp: App {
         server.start()
         _host = State(initialValue: host)
         _server = State(initialValue: server)
+        delegate.server = server
     }
 
     var body: some Scene {
@@ -52,6 +54,29 @@ struct ClickboardServerApp: App {
         .defaultPosition(.center)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
+    }
+}
+
+/// Tells the connected iPhones when the app quits or the Mac goes to sleep. Otherwise they would keep
+/// trying to connect again, which can wake a Mac that sleeps.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var server: RemoteServer?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let sleeps = NSWorkspace.shared.notificationCenter.notifications(named: NSWorkspace.willSleepNotification).map { _ in }
+        Task {
+            for await _ in sleeps { await server?.disconnectAll() }
+        }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let server, !server.clients.isEmpty else { return .terminateNow }
+        Task {
+            await server.disconnectAll()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }
 
