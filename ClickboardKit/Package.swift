@@ -11,8 +11,7 @@ let package = Package(
         .library(name: "ClickboardServer", targets: ["ClickboardServer"]),
     ],
     dependencies: [
-        // Communicate is developed alongside Clickboard. Clone it next to this repository.
-        .package(path: "../../Communicate"),
+        .package(url: "https://github.com/hughbe/Communicate", branch: "master"),
     ],
     targets: [
         .target(

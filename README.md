@@ -14,8 +14,10 @@ Clickboard turns an iPhone into a trackpad, keyboard and remote control for a Ma
 
 - An iPhone with iOS 26 or later, and a Mac with macOS 26 or later, on the same network.
 - Xcode 26 or later to build the apps.
-- [Communicate](https://github.com/hughbe/Communicate), cloned next to this repository. The
-  package refers to it as `../../Communicate`.
+
+Xcode downloads [Communicate](https://github.com/hughbe/Communicate), the networking library that
+the apps use, from its `master` branch. To try changes to Communicate before pushing them, drag
+your local copy of its folder into the Xcode project. Xcode then uses that copy.
 
 ## Run it
 
