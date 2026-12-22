@@ -231,10 +231,9 @@ struct EndToEndTests {
 
         let connection = Communicator(serviceType: Clickboard.serviceType, name: "Intruder").connect(host: "127.0.0.1", port: port)
         try await connection.send(.clickboard(RemoteCommand.type(text: "rm -rf")))
-        // The server hangs up without carrying out the command.
-        while let message = try await connection.receive() {
-            _ = message
-        }
+        // The server says that the phone has to pair, and hangs up without carrying out the command.
+        await #expect(throws: ProtocolError.unexpectedPairing) { try await connection.receive() }
+        #expect(await connection.finish() == false)
         #expect(host.commands.isEmpty)
     }
 
@@ -273,7 +272,7 @@ struct EndToEndTests {
         let (ports, continuation) = AsyncStream.makeStream(of: UInt16.self)
         let communicator = Communicator(serviceType: Clickboard.serviceType, name: "Test Mac", identity: identity)
         let listener = Task {
-            try await communicator.publish(advertise: false, onStateChange: {
+            try await communicator.host(advertise: false, onStateChange: {
                 if case .ready(let port?) = $0 { continuation.yield(port) }
             }, handler: handler)
         }
@@ -308,7 +307,7 @@ struct EndToEndTests {
         let clients = (0..<5).map { RemoteClient(name: "Phone \($0)", identity: { DeviceIdentity() }, trustedMacs: TrustedDevices(defaults: nil)) }
         for client in clients { client.connect(host: "127.0.0.1", port: port) }
         await eventually { clients.count { $0.alert?.contains("isn’t accepting new devices") == true } == 2 }
-        #expect(server.pairing.requests.count == PairingHost.requestLimit)
+        #expect(server.pairing.requests.count == 3)
         for client in clients { client.disconnect() }
         await eventually { server.pairing.requests.isEmpty }
     }

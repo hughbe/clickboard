@@ -48,7 +48,7 @@ public final class RemoteServer {
     public let name: String
     /// Lets in the phones that have paired, and has the codes to show for new ones.
     public let pairing: PairingHost
-    public private(set) var listenerState: Communicator.ListenerState?
+    public private(set) var listenerState: Communicator.HostingState?
     /// The paired phones that are connected now.
     public private(set) var clients: [Client] = []
 
@@ -72,7 +72,7 @@ public final class RemoteServer {
     ///   - host: What carries out commands.
     ///   - trustedDevices: The phones that have paired.
     ///   - port: The TCP port to listen on. Defaults to one the system picks.
-    ///   - advertise: Whether to publish the service with Bonjour.
+    ///   - advertise: Whether to advertise the service with Bonjour.
     public init(
         name: String,
         identity: DeviceIdentity,
@@ -109,7 +109,7 @@ public final class RemoteServer {
         let run = listenerRun
         listener = Task {
             do {
-                try await communicator.publish(advertise: advertise, port: port) { state in
+                try await communicator.host(advertise: advertise, port: port) { state in
                     Task { @MainActor in
                         if self.listenerRun == run { self.listenerState = state }
                     }
