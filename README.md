@@ -10,10 +10,14 @@ Clickboard turns an iPhone into a trackpad, keyboard and remote control for a Ma
 - **Shared clipboard**: on the Keyboard page, put what you copied on the iPhone on the Mac's
   clipboard, or the other way round. It copies text, links and pictures, and only when you tap a
   button.
+- **Send files**: also on the Keyboard page, choose photos, videos or other files, and they are saved
+  in the Mac's Downloads folder.
 - **Your own buttons**: on the Buttons page, make buttons that press a shortcut, open an app or type
   some text. Choose each button's name, icon, color and place on the page. A button can show always,
   or only while one app is in front on the Mac. It can also do several things in order, such as open
-  Notes and then press ⌘N.
+  Notes and then press ⌘N. You can back up your buttons to a file and restore them on another iPhone.
+- **Quick access**: run one of your buttons without opening the app, from Control Center, the Lock
+  Screen, the Action button, Siri or the Shortcuts app.
 - **Media**: also on the Buttons page, play, pause, skip tracks and set the volume.
 - **Apps**: switch to, hide, quit and open apps.
 - **Present**: go to the next or previous slide, point at a slide by turning the iPhone, and time
@@ -38,14 +42,17 @@ your local copy of its folder into the Xcode project. Xcode then uses that copy.
    opens in System Settings. The list is called **Device Control and Data Access** on macOS 27
    and **Accessibility** on macOS 26. If the app isn't listed, click **+** and choose it. macOS
    ignores the app's pointer and key events until you do.
-4. Select your team under Signing & Capabilities for the **Clickboard** target, then run it on
-   your iPhone.
+4. Select your team under Signing & Capabilities for the **Clickboard** and **Clickboard Controls**
+   targets, then run the **Clickboard** scheme on your iPhone.
 5. Choose your Mac on the iPhone and type the code that the Mac shows.
 
 The first time you copy from the Mac, macOS may ask whether Clickboard Server may paste from other
 apps. You can change the answer in System Settings, under Privacy & Security > Paste from Other Apps.
 If a password manager marks what you copied as private, the iPhone doesn't show it, and removes it
 from its clipboard after two minutes.
+
+The first time you send a file, macOS may ask whether Clickboard Server may use your Downloads folder.
+You can change the answer in System Settings, under Privacy & Security > Files & Folders.
 
 If the Mac isn't listed, open **Connect by Address** in its menu and scan the QR code with the
 iPhone's Camera app.
@@ -55,11 +62,28 @@ it, even though the switch still looks on. Select Clickboard Server in the list,
 remove it, then add the new build with **+**. Selecting your team for the **Clickboard Server**
 target too gives it a signature that stays the same between builds.
 
+## Quick access
+
+First make a button on the Buttons page. Then do one of these:
+
+- **Control Center or the Lock Screen**: add Clickboard's **Run a Button** control and choose the
+  button that it runs.
+- **Action button**: in Settings, under Action Button, choose **Controls** and then Clickboard's
+  control.
+- **Siri**: say "Run Screenshot in Clickboard", with the name of your button.
+- **Shortcuts**: add Clickboard's **Run a Button** action to a shortcut.
+
+The iPhone connects to the Mac that it last used, and has to be unlocked. If a button shows only while
+one app is in front, that app has to be in front here too. If a button doesn't work, its control shows
+a warning triangle until the button works again or you open Clickboard.
+
 ## Folders
 
 | Folder | Contents |
 | ------ | -------- |
 | `iOS` | The iPhone app |
+| `Controls` | The extension with the control for Control Center |
+| `QuickAccess` | The code that the iPhone app and the extension share |
 | `macOS` | The Mac menu bar app |
 | `ClickboardKit` | A Swift package with the code behind both apps, and its tests |
 | `legacy/WindowsServer` | The original C# server |
@@ -85,11 +109,19 @@ message is a Communicate message that holds JSON, for example:
 1. The iPhone connects to the Mac, and Communicate encrypts the connection and pairs the devices.
    The first time, the Mac shows a six-digit code and the iPhone asks for it. After that they
    recognize each other by their saved keys.
-2. The Mac sends `welcome` with the apps it can open, then `status` with its volume and running
+2. The iPhone sends `begin` to say what the connection is for. The steps below describe `remote`, the
+   connection that the app keeps open.
+3. The Mac sends `welcome` with the apps it can open, then `status` with its volume and running
    apps, and `status` again whenever they change. It sends each running app's icon once, in
    `appIcons`.
-3. The iPhone sends a `RemoteCommand` for each thing the user does. If the Mac can't carry one out,
+4. The iPhone sends a `RemoteCommand` for each thing the user does. If the Mac can't carry one out,
    it answers with `commandFailed`.
+
+A connection for a `task` runs a button from outside the app, or sends files. It works beside the
+remote's connection, and the Mac sends only answers on it. To send a file, the iPhone sends
+`startFile` with the name and size, and then the contents in pieces of up to 1 MB. The Mac writes them
+to a temporary folder, moves the finished file to Downloads and answers with `fileReceived`. It never
+replaces a file that is already there.
 
 If the connection drops, the iPhone connects to the same Mac again without a code. It keeps trying for
 a few minutes, and it discards what the user does in the meantime, because a click that arrives late

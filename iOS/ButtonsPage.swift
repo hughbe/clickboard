@@ -4,7 +4,7 @@ import SwiftUI
 /// Media controls, and the buttons that the user made.
 struct ButtonsPage: View {
     @Environment(RemoteClient.self) private var client
-    @AppStorage(SettingsKey.customButtons) private var buttons = CustomButtons()
+    @AppStorage(CustomButtons.settingsKey, store: .shared) private var buttons = CustomButtons()
     @State private var editor: ButtonEditor?
     /// Whether to say which button is running. Most finish before anyone could read that.
     @State private var showsRunningButton = false
@@ -76,6 +76,7 @@ struct ButtonsPage: View {
             guard client.runningButton != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
             showsRunningButton = true
         }
+        .onChange(of: buttons) { ClickboardShortcuts.buttonsDidChange() }
         .sheet(item: $editor) { editor in
             Group {
                 switch editor {

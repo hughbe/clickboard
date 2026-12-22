@@ -172,6 +172,11 @@ public struct CustomButtons: Sendable, Hashable, RawRepresentable {
         }
     }
 
+    /// Adds buttons from a backup. One that the user still has changes back to how it was.
+    public mutating func restore(_ backup: ButtonBackup) {
+        for button in backup.buttons { save(button) }
+    }
+
     /// Buttons that show at the same time.
     public struct Group: Sendable, Hashable, Identifiable {
         /// The app that must be in front, or `nil` for the buttons that always show.

@@ -21,6 +21,8 @@ public enum Clickboard {
 /// type, such as `{"moveBy":{"dx":4,"dy":-2}}`. The iPhone sends commands only to a Mac that it has
 /// paired with.
 public enum RemoteCommand: Codable, Sendable, Hashable {
+    /// Says what the connection is for. This is the first command on every connection.
+    case begin(purpose: ConnectionPurpose)
     /// Moves the pointer by a number of points. Positive values move right and down.
     case moveBy(dx: Double, dy: Double)
     /// Presses, releases or clicks a mouse button where the pointer is.
@@ -47,8 +49,8 @@ public enum RemoteCommand: Codable, Sendable, Hashable {
     case openApp(bundleID: String)
     /// Carries out the steps of a button in order. The Mac answers with
     /// ``ServerMessage/finished(id:failure:)`` and the same number, and stops early if the phone
-    /// disconnects.
-    case run(steps: [CustomButton.Step], id: Int)
+    /// disconnects. Nothing happens if `onlyIn` names an app that isn't in front.
+    case run(steps: [CustomButton.Step], onlyIn: InstalledApp? = nil, id: Int)
     /// Stops carrying out steps. The Mac doesn't answer.
     case stop(id: Int)
     /// Locks, sleeps, restarts or shuts down the Mac.
@@ -58,6 +60,10 @@ public enum RemoteCommand: Codable, Sendable, Hashable {
     case setClipboard(item: ClipboardItem, id: Int)
     /// Asks for the item on the Mac's clipboard. The Mac answers in the same way.
     case getClipboard(id: Int)
+    /// Announces a file to save on the Mac. Its bytes follow in messages of the type `public.data`.
+    /// The Mac answers with ``ServerMessage/fileReceived(id:failure:)`` and the same number, once it
+    /// has the whole file or can't save it.
+    case startFile(name: String, size: Int, id: Int)
 
     enum KeyCodingKeys: String, CodingKey {
         case _0 = "key"
@@ -77,6 +83,16 @@ public enum RemoteCommand: Codable, Sendable, Hashable {
     }
 }
 
+/// What the iPhone wants a connection for.
+public enum ConnectionPurpose: String, Codable, Sendable, Hashable {
+    /// The remote control. The Mac sends its status. Each phone has one of these at a time, so a new
+    /// one ends the last.
+    case remote
+    /// One task, such as sending a file. The Mac sends only answers, and the phone's other
+    /// connections stay open.
+    case task
+}
+
 /// A message from the Mac to the iPhone, once they have paired.
 public enum ServerMessage: Codable, Sendable, Hashable {
     /// The iPhone may now send commands. Lists the apps it can open.
@@ -92,6 +108,9 @@ public enum ServerMessage: Codable, Sendable, Hashable {
     /// The Mac has carried out the steps of a ``RemoteCommand/run(steps:id:)`` command, or stopped
     /// because one of them failed. The failure is written for the user.
     case finished(id: Int, failure: String?)
+    /// The Mac has saved the file of a ``RemoteCommand/startFile(name:size:id:)`` command, or couldn't.
+    /// The failure is written for the user.
+    case fileReceived(id: Int, failure: String?)
     /// The answer to a ``RemoteCommand/setClipboard(item:id:)`` or
     /// ``RemoteCommand/getClipboard(id:)`` command.
     case clipboard(ClipboardReply, id: Int)

@@ -9,6 +9,7 @@ struct KeyboardPage: View {
     @State private var modifiers: Set<Modifier> = []
     @State private var isTyping = false
     @State private var isShowingClipboard = false
+    @State private var isSendingFiles = false
 
     private struct Shortcut: Identifiable {
         var title: String
@@ -92,6 +93,13 @@ struct KeyboardPage: View {
                     Button("Shared Clipboard", systemImage: "list.clipboard") {
                         isShowingClipboard = true
                     }
+                    Button("Send Files", systemImage: "arrow.up.doc") {
+                        isSendingFiles = true
+                    }
+                }
+                .buttonStyle(.glass)
+
+                HStack(spacing: 8) {
                     Menu("Function Keys", systemImage: "fn") {
                         ForEach(1...12, id: \.self) { number in
                             Button("F\(number)") { press(.function(number)) }
@@ -105,6 +113,9 @@ struct KeyboardPage: View {
         .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: $isShowingClipboard) {
             ClipboardView()
+        }
+        .sheet(isPresented: $isSendingFiles) {
+            SendFilesView()
         }
     }
 

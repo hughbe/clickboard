@@ -10,6 +10,8 @@
 	<array>
 		<string>_clickboard._tcp</string>
 	</array>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Clickboard saves the files that you send from your iPhone in your Downloads folder.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Clickboard lets your iPhone find and control this Mac over your local network.</string>
 </dict>

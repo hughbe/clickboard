@@ -26,6 +26,8 @@ public protocol HostController: AnyObject {
     ///
     /// - Throws: An error whose description is shown to the user on the phone.
     func setClipboard(_ item: ClipboardItem) throws
+    /// The folder to save files from phones in.
+    var filesFolder: URL { get }
     /// A stream that yields whenever ``status()`` may have changed.
     func statusChanges() -> AsyncStream<Void>
 }
@@ -69,7 +71,14 @@ public final class RemoteServer {
     /// state of one that started after it.
     private var listenerRun = 0
     /// The open connections and the tasks serving them, for closing one early.
-    private var sessions: [Connection.ID: (connection: Connection, task: Task<Void, any Error>)] = [:]
+    private var sessions: [Connection.ID: Session] = [:]
+
+    private struct Session {
+        var connection: Connection
+        var task: Task<Void, any Error>
+        /// The phone, once the Mac has let it in.
+        var deviceID: TrustedDevice.ID?
+    }
 
     /// The steps that are being carried out. Only one button runs at a time, because its steps depend
     /// on which app is in front.
@@ -168,11 +177,11 @@ public final class RemoteServer {
         timeout.cancel()
     }
 
-    /// Forgets a paired phone and closes its connection if it is connected now.
+    /// Forgets a paired phone and closes its connections.
     public func forget(_ device: TrustedDevice) {
         pairing.trustedDevices.remove(device)
-        for client in clients where client.deviceID == device.id {
-            sessions[client.id]?.task.cancel()
+        for session in sessions.values where session.deviceID == device.id {
+            session.task.cancel()
         }
     }
 
@@ -182,7 +191,7 @@ public final class RemoteServer {
     /// stopping the listener.
     private func runSession(on connection: Connection) async throws {
         let session = Task { try await self.serve(connection) }
-        sessions[connection.id] = (connection, session)
+        sessions[connection.id] = Session(connection: connection, task: session)
         defer { sessions[connection.id] = nil }
         try await withTaskCancellationHandler {
             do {
@@ -199,6 +208,18 @@ public final class RemoteServer {
         let device = try await pairing.admit(connection)
         // The user may have forgotten the phone while it was being let in.
         guard pairing.trustedDevices.contains(device.identity) else { return }
+        sessions[connection.id]?.deviceID = device.id
+        guard let first = try await connection.receive(),
+              case .begin(let purpose) = try? first.decode(RemoteCommand.self)
+        else { return }
+        switch purpose {
+        case .remote: try await serveRemote(connection, for: device)
+        case .task: try await serveTask(connection)
+        }
+    }
+
+    /// Sends the Mac's status and carries out commands until the phone disconnects.
+    private func serveRemote(_ connection: Connection, for device: TrustedDevice) async throws {
         // The phone has connected again, perhaps before this Mac noticed that it had gone. Ending the
         // earlier session also releases a mouse button that the phone was holding down.
         for client in clients where client.deviceID == device.id {
@@ -229,8 +250,8 @@ public final class RemoteServer {
             case .openApp, .activateApp:
                 // Opening an app can take seconds. The pointer must keep moving meanwhile.
                 Task { await perform(command, for: connection) }
-            case .run(let steps, let id):
-                await start(steps, id: id, for: connection)
+            case .run(let steps, let app, let id):
+                await start(steps, onlyIn: app, id: id, for: connection)
             case .stop(let id):
                 stopRun(for: connection.id, id: id)
             case .getClipboard(let id):
@@ -249,6 +270,60 @@ public final class RemoteServer {
         }
     }
 
+    /// Runs a button or receives files, and sends nothing but answers.
+    private func serveTask(_ connection: Connection) async throws {
+        var file: (receiver: FileReceiver, id: Int)?
+        defer {
+            stopRun(for: connection.id)
+            // The phone left before the whole file had arrived.
+            if let receiver = file?.receiver { Task { await receiver.discard() } }
+        }
+        /// Saves the file if it is complete, and tells the phone.
+        func finish(_ receiver: FileReceiver, id: Int) async throws {
+            guard await receiver.isComplete else { return }
+            file = nil
+            try await receiver.save(in: host.filesFolder)
+            try await connection.send(.clickboard(ServerMessage.fileReceived(id: id, failure: nil)))
+        }
+        /// Gives up on a file. The rest of its bytes are ignored.
+        func fail(_ id: Int, _ error: any Error) async throws {
+            if let receiver = file?.receiver { await receiver.discard() }
+            file = nil
+            try await connection.send(.clickboard(ServerMessage.fileReceived(id: id, failure: error.localizedDescription)))
+        }
+
+        for try await message in connection.messages {
+            if message.contentType == .data {
+                guard let (receiver, id) = file else { continue }
+                do {
+                    try await receiver.append(message.content)
+                    try await finish(receiver, id: id)
+                } catch {
+                    try await fail(id, error)
+                }
+                continue
+            }
+            switch try? message.decode(RemoteCommand.self) {
+            case .run(let steps, let app, let id):
+                await start(steps, onlyIn: app, id: id, for: connection)
+            case .stop(let id):
+                stopRun(for: connection.id, id: id)
+            case .startFile(let name, let size, let id):
+                if let receiver = file?.receiver { await receiver.discard() }
+                file = nil
+                do {
+                    let receiver = try FileReceiver(name: name, size: size)
+                    file = (receiver, id)
+                    try await finish(receiver, id: id)
+                } catch {
+                    try await fail(id, error)
+                }
+            default:
+                continue
+            }
+        }
+    }
+
     /// Carries out a command, and tells the phone if that fails.
     private func perform(_ command: RemoteCommand, for connection: Connection) async {
         do {
@@ -259,7 +334,7 @@ public final class RemoteServer {
     }
 
     /// Starts carrying out the steps of a button, and tells the phone when they are done.
-    private func start(_ steps: [CustomButton.Step], id: Int, for connection: Connection) async {
+    private func start(_ steps: [CustomButton.Step], onlyIn app: InstalledApp?, id: Int, for connection: Connection) async {
         guard run == nil else {
             let failure = "The Mac is still carrying out the steps of another button. Try again when it has finished."
             try? await connection.send(.clickboard(ServerMessage.finished(id: id, failure: failure)))
@@ -268,7 +343,7 @@ public final class RemoteServer {
         let task = Task {
             var failure: String?
             do {
-                try await StepRunner(host: host).run(steps)
+                try await StepRunner(host: host).run(steps, onlyIn: app)
             } catch {
                 failure = error.localizedDescription
             }

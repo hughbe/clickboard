@@ -15,7 +15,6 @@ enum SettingsKey {
     static let defaultTableSensitivity = 12_000.0
     static let haptics = "haptics"
     static let presentationTimer = "presentationTimer"
-    static let customButtons = "customButtons"
     static let background = "background"
 }
 

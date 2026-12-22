@@ -25,6 +25,9 @@ public final class MacHostController: HostController {
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     @ObservationIgnored private var trustCheck: Task<Void, Never>?
 
+    /// The user's Downloads folder. macOS asks the user the first time something is saved there.
+    public var filesFolder: URL { .downloadsDirectory }
+
     public init() {
         let center = NSWorkspace.shared.notificationCenter
         let names: [Notification.Name] = [
@@ -128,7 +131,7 @@ public final class MacHostController: HostController {
             }
         case .power(let action):
             try perform(action)
-        case .run, .stop, .setClipboard, .getClipboard:
+        case .begin, .run, .stop, .setClipboard, .getClipboard, .startFile:
             // The server handles these itself, because the phone expects an answer.
             break
         }

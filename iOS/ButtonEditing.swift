@@ -1,5 +1,6 @@
 import ClickboardKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Starts a new button, either an empty one or a suggestion.
 struct AddButtonMenu: View {
@@ -39,6 +40,11 @@ struct ButtonList: View {
     @Binding var buttons: CustomButtons
     @Environment(\.dismiss) private var dismiss
     @State private var path: [Draft] = []
+    @State private var export: ButtonBackupDocument?
+    @State private var isImporting = false
+    /// A backup that the user chose, until they agree to add its buttons.
+    @State private var backup: ButtonBackup?
+    @State private var alert: String?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -76,6 +82,11 @@ struct ButtonList: View {
                         Text(group.app.map { "In \($0.name)" } ?? "Always")
                     }
                 }
+                if let button = buttons.groups.first?.buttons.first {
+                    Section {} footer: {
+                        Text("To run a button without opening Clickboard, add it to Control Center, choose it for the Action button in Settings, or say “Run \(button.title) in Clickboard” to Siri.")
+                    }
+                }
             }
             .environment(\.editMode, .constant(.active))
             .overlay {
@@ -92,10 +103,51 @@ struct ButtonList: View {
                 ToolbarItem(placement: .topBarLeading) {
                     AddButtonMenu { path = [Draft(button: $0, isNew: true)] }
                 }
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu("Backup", systemImage: "ellipsis") {
+                        Button("Back Up Buttons…", systemImage: "square.and.arrow.up") {
+                            export = ButtonBackupDocument(backup: ButtonBackup(buttons))
+                        }
+                        .disabled(buttons.all.isEmpty)
+                        Button("Restore Buttons…", systemImage: "square.and.arrow.down") { isImporting = true }
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", role: .confirm) { dismiss() }
                 }
             }
+            .fileExporter(
+                isPresented: Binding(get: { export != nil }, set: { if !$0 { export = nil } }),
+                document: export, contentType: .json, defaultFilename: "Clickboard Buttons"
+            ) { result in
+                if case .failure(let error) = result { alert = error.localizedDescription }
+            }
+            .fileImporter(isPresented: $isImporting, allowedContentTypes: [.json], onCompletion: read)
+            .alert(
+                backup?.buttons.count == 1 ? "Restore 1 Button?" : "Restore \(backup?.buttons.count ?? 0) Buttons?",
+                isPresented: Binding(get: { backup != nil }, set: { if !$0 { backup = nil } }), presenting: backup
+            ) { backup in
+                Button("Restore") { buttons.restore(backup) }
+                Button("Cancel", role: .cancel) {}
+            } message: { backup in
+                Text("\(backup.buttons.prefix(5).map(\.title).formatted(.list(type: .and)))\(backup.buttons.count > 5 ? " and more" : ""). A button that you’ve changed since the backup goes back to how it was. Only use files that you trust, because buttons can type and press keys on your Mac.")
+            }
+            .alert("Buttons", isPresented: Binding(get: { alert != nil }, set: { if !$0 { alert = nil } })) {
+                Button("OK") {}
+            } message: {
+                Text(alert ?? "")
+            }
+        }
+    }
+
+    private func read(_ result: Result<URL, any Error>) {
+        do {
+            let url = try result.get()
+            let isScoped = url.startAccessingSecurityScopedResource()
+            defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
+            backup = try ButtonBackup(contentsOf: Data(contentsOf: url))
+        } catch {
+            alert = error.localizedDescription
         }
     }
 
@@ -103,6 +155,25 @@ struct ButtonList: View {
         var group = group
         change(&group.buttons)
         buttons.update(group)
+    }
+}
+
+/// A backup as a file for the user to save.
+nonisolated private struct ButtonBackupDocument: FileDocument {
+    static let readableContentTypes = [UTType.json]
+
+    var backup: ButtonBackup
+
+    init(backup: ButtonBackup) {
+        self.backup = backup
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        backup = try ButtonBackup(contentsOf: configuration.file.regularFileContents ?? Data())
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: try backup.data)
     }
 }
 

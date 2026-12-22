@@ -17,10 +17,16 @@ struct StepRunner {
 
     /// Carries out the steps, and returns after the last one.
     ///
+    /// - Parameters:
+    ///   - steps: What to do.
+    ///   - app: The app that must be in front, or `nil` if it doesn't matter.
     /// - Throws: An error whose description is shown to the user on the phone, or `CancellationError`.
-    func run(_ steps: [CustomButton.Step]) async throws {
+    func run(_ steps: [CustomButton.Step], onlyIn app: InstalledApp? = nil) async throws {
+        if let app, host.status().frontApp?.bundleID != app.bundleID {
+            throw HostError("\(app.name) isn’t in front on the Mac, so the button did nothing.")
+        }
         /// The app that the next key press is meant for, if it is known.
-        var target: InstalledApp?
+        var target = app
         for (index, step) in steps.enumerated() {
             if index > 0 { try await Task.sleep(for: gap) }
             try Task.checkCancellation()

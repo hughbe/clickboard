@@ -63,6 +63,9 @@ final class RecordingHost: HostController {
         return Data("icon \(processID)".utf8)
     }
 
+    /// A folder of its own for each host.
+    let filesFolder = URL.temporaryDirectory.appending(path: "ClickboardTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+
     func statusChanges() -> AsyncStream<Void> {
         let (stream, continuation) = AsyncStream.makeStream(of: Void.self)
         listeners.append(continuation)
@@ -97,7 +100,7 @@ struct EndToEndTests {
 
     /// A client with the identity and the trusted Macs of the same phone each time.
     func makeClient(name: String = "Phone") -> RemoteClient {
-        RemoteClient(name: name, identity: { [phone] in phone }, trustedMacs: trustedMacs)
+        RemoteClient(name: name, identity: { [phone] in phone }, trustedMacs: trustedMacs, defaults: nil)
     }
 
     /// Connects `client` and waits until it asks for a code.
@@ -276,7 +279,7 @@ struct EndToEndTests {
         await eventually { server.clients.isEmpty }
 
         // It claims to know the Mac, so it asks to be let in without a code.
-        let impostor = RemoteClient(name: "Phone", identity: { DeviceIdentity() }, trustedMacs: trustedMacs)
+        let impostor = RemoteClient(name: "Phone", identity: { DeviceIdentity() }, trustedMacs: trustedMacs, defaults: nil)
         _ = try await requestCode(impostor, port: port)
         impostor.send(.type(text: "no"))
         #expect(server.clients.isEmpty && host.commands.isEmpty)
@@ -324,7 +327,7 @@ struct EndToEndTests {
     func manyRequests() async throws {
         let port = try await startServer()
         defer { server.stop() }
-        let clients = (0..<5).map { RemoteClient(name: "Phone \($0)", identity: { DeviceIdentity() }, trustedMacs: TrustedDevices(defaults: nil)) }
+        let clients = (0..<5).map { RemoteClient(name: "Phone \($0)", identity: { DeviceIdentity() }, trustedMacs: TrustedDevices(defaults: nil), defaults: nil) }
         for client in clients { client.connect(host: "127.0.0.1", port: port) }
         await eventually { clients.count { $0.alert?.contains("isn’t accepting new devices") == true } == 2 }
         #expect(server.pairing.requests.count == 3)

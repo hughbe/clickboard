@@ -59,6 +59,12 @@ public final class RemoteClient {
     public let communicator: Communicator
     private let identity: @MainActor () throws -> DeviceIdentity
     private let reconnectionPolicy: ReconnectionPolicy
+    /// Where to save the address of a Mac that was connected to by address.
+    private let defaults: UserDefaults?
+    /// Makes another connection to the Mac that the phone last connected to.
+    private var dial: (@MainActor () -> Connection)?
+    /// The address the phone is connecting to, unless it found the Mac with Bonjour.
+    private var address: (host: String, port: UInt16)?
 
     private var connection: Connection?
     private var outbox: Outbox?
@@ -84,11 +90,13 @@ public final class RemoteClient {
     ///     connection, because the keychain can't be read while the phone is locked.
     ///   - trustedMacs: Where to remember the Macs this phone has paired with.
     ///   - reconnectionPolicy: How often to try to connect again after a connection drops.
+    ///   - defaults: Where to save the address of a Mac, for ``MacTask``. Pass `nil` not to save it.
     public init(
         name: String,
         identity: @escaping @MainActor () throws -> DeviceIdentity = { try .stored(in: "Clickboard") },
         trustedMacs: TrustedDevices = TrustedDevices(),
-        reconnectionPolicy: ReconnectionPolicy = ReconnectionPolicy()
+        reconnectionPolicy: ReconnectionPolicy = ReconnectionPolicy(),
+        defaults: UserDefaults? = .standard
     ) {
         communicator = Communicator(
             serviceType: Clickboard.serviceType,
@@ -98,6 +106,7 @@ public final class RemoteClient {
         self.identity = identity
         self.trustedMacs = trustedMacs
         self.reconnectionPolicy = reconnectionPolicy
+        self.defaults = defaults
     }
 
     public var isConnected: Bool {
@@ -111,7 +120,7 @@ public final class RemoteClient {
 
     /// Connects to a Mac by its address, replacing any current connection.
     public func connect(host: String, port: UInt16, name: String? = nil) {
-        start(name: name ?? host) { $0.connect(host: host, port: port) }
+        start(name: name ?? host, address: (host, port)) { $0.connect(host: host, port: port) }
     }
 
     /// Queues a command. Does nothing until the Mac has accepted this phone, or while the client is
@@ -132,7 +141,7 @@ public final class RemoteClient {
         guard runningButton == nil else { return }
         lastRun += 1
         runningButton = button
-        send(.run(steps: button.steps, id: lastRun))
+        send(.run(steps: button.steps, onlyIn: button.onlyIn, id: lastRun))
     }
 
     /// Stops the button that is running before its next step.
@@ -181,6 +190,15 @@ public final class RemoteClient {
         return reply
     }
 
+    /// Opens a second connection to the Mac for one task, such as sending files. The remote keeps
+    /// working meanwhile, even while a large file is on its way.
+    ///
+    /// - Throws: ``MacTaskError`` with a message for the user, or `CancellationError`.
+    public func openTask() async throws -> MacTask {
+        guard let mac = state.mac, let dial else { throw MacTaskError("The iPhone isn’t connected to a Mac.") }
+        return try await MacTask.open(to: mac, trustedMacs: trustedMacs, dial: dial)
+    }
+
     /// Sends the commands that are still queued, says goodbye to the Mac and forgets the
     /// connection. Also stops connecting again after a drop.
     public func disconnect() {
@@ -195,7 +213,9 @@ public final class RemoteClient {
 
     // MARK: Connection
 
-    private func start(name: String, connect: (Communicator) -> Connection) {
+    private func start(
+        name: String, address: (host: String, port: UInt16)? = nil, connect: @escaping (Communicator) -> Connection
+    ) {
         disconnect()
         var communicator = communicator
         do {
@@ -206,6 +226,8 @@ public final class RemoteClient {
         }
         state = .connecting(name: name)
         alert = nil
+        self.address = address
+        dial = { connect(communicator) }
         run(connect(communicator))
     }
 
@@ -248,6 +270,7 @@ public final class RemoteClient {
                     try await self.pairing.pair(connection, using: self.trustedMacs)
                 }
                 self.startTimeout(for: connection)
+                try await connection.send(.clickboard(RemoteCommand.begin(purpose: .remote)))
                 for try await message in connection.messages {
                     guard let decoded = try? message.decode(ServerMessage.self) else { continue }
                     self.receive(decoded, from: mac, on: connection)
@@ -285,6 +308,7 @@ public final class RemoteClient {
             dropsBeforeWelcome = 0
             installedApps = apps
             state = .connected(mac)
+            if let address { SavedAddress(mac: mac.identity, host: address.host, port: address.port).save(in: defaults) }
         }
         guard isConnected else { return }
         switch message {
@@ -306,6 +330,9 @@ public final class RemoteClient {
         case .clipboard(let reply, let id):
             // There is no request if the user gave up waiting.
             clipboardRequests.removeValue(forKey: id)?.resume(returning: reply)
+        case .fileReceived:
+            // Files are sent on connections of their own.
+            break
         }
     }
 

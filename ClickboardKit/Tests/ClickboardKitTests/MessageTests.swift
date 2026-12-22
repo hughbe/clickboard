@@ -28,6 +28,8 @@ struct MessageTests {
                 .openApp(bundleID: "a", name: "A"), .wait(seconds: 0.5), .shortcut(key: .tab, modifiers: [.shift]),
                 .type(text: "Hi", pressesReturn: true),
             ], id: 3), .stop(id: 3),
+            .begin(purpose: .task), .run(steps: [], onlyIn: InstalledApp(bundleID: "a", name: "A"), id: 4),
+            .startFile(name: "a.txt", size: 12, id: 5),
         ]
         for command in commands {
             #expect(try Message.clickboard(command).decode(RemoteCommand.self) == command)
@@ -38,6 +40,7 @@ struct MessageTests {
             .appIcons([AppIcon(processID: 3, png: Data([1, 2]))]),
             .commandFailed(message: "No"),
             .finished(id: 1, failure: nil), .finished(id: 2, failure: "No"),
+            .fileReceived(id: 1, failure: nil), .fileReceived(id: 2, failure: "No"),
             .clipboard(.stored, id: 1), .clipboard(.failed(message: "No"), id: 2),
             .clipboard(.item(ClipboardItem(.link(URL(string: "https://example.com")!), isPrivate: true)), id: 3),
             .clipboard(.item(ClipboardItem(.picture(Data([1, 2])))), id: 4),
