@@ -1,0 +1,160 @@
+import ClickboardKit
+import SwiftUI
+
+/// The remote control, shown while connected to a Mac.
+struct RemoteView: View {
+    @Environment(RemoteClient.self) private var client
+    @AppStorage(SettingsKey.background) private var background = Background.none
+    @State private var isShowingSettings = false
+    @State private var pendingPowerAction: PowerAction?
+
+    var body: some View {
+        TabView {
+            Tab("Trackpad", systemImage: "rectangle.and.hand.point.up.left") {
+                page { TrackpadPage() }
+            }
+            Tab("Air Mouse", systemImage: "iphone.gen3.radiowaves.left.and.right") {
+                page { AirMousePage() }
+            }
+            Tab("Keyboard", systemImage: "keyboard") {
+                page { KeyboardPage() }
+            }
+            Tab("Media", systemImage: "playpause") {
+                page { MediaPage() }
+            }
+            Tab("Apps", systemImage: "square.grid.2x2") {
+                page { AppsPage() }
+            }
+        }
+        .preferredColorScheme(background.colorScheme)
+        .sheet(isPresented: $isShowingSettings) {
+            SettingsView()
+        }
+        // An alert, because a confirmation dialog has no Cancel button when it appears as a popover.
+        .alert(
+            pendingPowerAction.map { "\($0.title) \(client.state.name ?? "the Mac")?" } ?? "",
+            isPresented: Binding(get: { pendingPowerAction != nil }, set: { if !$0 { pendingPowerAction = nil } }),
+            presenting: pendingPowerAction
+        ) { action in
+            Button(action.title, role: .destructive) {
+                client.send(.power(action))
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Apps with unsaved documents may ask what to do before they quit.")
+        }
+    }
+
+    /// Wraps a page in a navigation stack with the shared toolbar and background.
+    private func page(@ViewBuilder content: () -> some View) -> some View {
+        NavigationStack {
+            content()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background { background.view }
+                .safeAreaInset(edge: .top) {
+                    if !client.status.canControlInput {
+                        AccessibilityBanner(macName: client.state.name ?? "the Mac")
+                    }
+                }
+                .navigationTitle(client.state.name ?? "")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { toolbar }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button("Disconnect", systemImage: "xmark") {
+                client.disconnect()
+            }
+        }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Menu("Power", systemImage: "power") {
+                ForEach(PowerAction.allCases) { action in
+                    Button(action.title, systemImage: action.systemImage) {
+                        if action.needsConfirmation {
+                            pendingPowerAction = action
+                        } else {
+                            client.send(.power(action))
+                        }
+                    }
+                }
+            }
+            Button("Settings", systemImage: "gearshape") {
+                isShowingSettings = true
+            }
+        }
+    }
+}
+
+/// Explains that the Mac can't move the pointer or type until the user grants access there.
+struct AccessibilityBanner: View {
+    let macName: String
+
+    var body: some View {
+        Label {
+            Text("To move the pointer and type, allow Clickboard to control \(macName). Click the Clickboard icon in the Mac’s menu bar to set it up.")
+                .font(.footnote)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.yellow)
+        }
+        .padding(12)
+        .glassEffect(in: .rect(cornerRadius: 16))
+        .padding(.horizontal)
+    }
+}
+
+/// A large button that reports when it is pressed and released, so it can hold a mouse button
+/// down while the other hand moves the pointer.
+struct PressButton: View {
+    let title: String
+    let onChange: (Bool) -> Void
+
+    @AppStorage(SettingsKey.haptics) private var haptics = true
+    /// Resets by itself when the system cancels the touch, for example for an alert, in which
+    /// case the gesture's `onEnded` never runs and the Mac's button would stay down.
+    @GestureState private var isPressed = false
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 28)
+            .fill(.clear)
+            .overlay {
+                Text(title)
+                    .font(.headline)
+            }
+            .glassEffect(.regular.tint(isPressed ? .accentColor.opacity(0.35) : nil).interactive(), in: .rect(cornerRadius: 28))
+            .contentShape(.rect(cornerRadius: 28))
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .updating($isPressed) { _, isPressed, _ in isPressed = true }
+            )
+            .onChange(of: isPressed) { _, pressed in onChange(pressed) }
+            .sensoryFeedback(.impact(weight: .light), trigger: isPressed) { _, pressed in haptics && pressed }
+            .accessibilityElement()
+            .accessibilityLabel(title)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction {
+                onChange(true)
+                onChange(false)
+            }
+    }
+}
+
+/// The left and right mouse buttons, side by side.
+struct MouseButtons: View {
+    @Environment(RemoteClient.self) private var client
+
+    var body: some View {
+        HStack(spacing: 12) {
+            PressButton(title: "Left Click") { pressed in
+                client.send(.mouse(button: .left, action: pressed ? .press : .release))
+            }
+            PressButton(title: "Right Click") { pressed in
+                client.send(.mouse(button: .right, action: pressed ? .press : .release))
+            }
+        }
+        .frame(height: 88)
+    }
+}

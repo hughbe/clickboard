@@ -1,0 +1,115 @@
+import ClickboardKit
+import SwiftUI
+
+/// Keys for the values the app keeps with `@AppStorage`.
+enum SettingsKey {
+    static let trackpadSpeed = "trackpadSpeed"
+    static let scrollSpeed = "scrollSpeed"
+    static let naturalScrolling = "naturalScrolling"
+    static let airMouseSensitivity = "airMouseSensitivity"
+    static let haptics = "haptics"
+    static let background = "background"
+}
+
+/// A picture behind the remote's pages. The pictures come from the first version of the app.
+enum Background: String, CaseIterable, Identifiable {
+    case none, nebula, flowers, metal
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .none: "None"
+        case .nebula: "Nebula"
+        case .flowers: "Flowers"
+        case .metal: "Metal"
+        }
+    }
+
+    /// The appearance that keeps text readable. All the pictures are dark.
+    var colorScheme: ColorScheme? {
+        self == .none ? nil : .dark
+    }
+
+    @ViewBuilder
+    var view: some View {
+        switch self {
+        case .none:
+            Color(.systemGroupedBackground).ignoresSafeArea()
+        case .nebula, .flowers, .metal:
+            Image(decorative: "Background" + title)
+                .resizable()
+                .scaledToFill()
+                .ignoresSafeArea()
+                .overlay(.black.opacity(0.2))
+        }
+    }
+}
+
+struct SettingsView: View {
+    @Environment(RemoteClient.self) private var client
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(SettingsKey.trackpadSpeed) private var trackpadSpeed = 1.5
+    @AppStorage(SettingsKey.scrollSpeed) private var scrollSpeed = 1.0
+    @AppStorage(SettingsKey.naturalScrolling) private var naturalScrolling = true
+    @AppStorage(SettingsKey.airMouseSensitivity) private var airMouseSensitivity = 900.0
+    @AppStorage(SettingsKey.haptics) private var haptics = true
+    @AppStorage(SettingsKey.background) private var background = Background.none
+    @State private var isConfirmingForget = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Trackpad") {
+                    LabeledContent("Pointer Speed") {
+                        Slider(value: $trackpadSpeed, in: 0.5...4)
+                    }
+                    LabeledContent("Scroll Speed") {
+                        Slider(value: $scrollSpeed, in: 0.25...3)
+                    }
+                    Toggle("Natural Scrolling", isOn: $naturalScrolling)
+                }
+                Section {
+                    LabeledContent("Sensitivity") {
+                        Slider(value: $airMouseSensitivity, in: 300...2500)
+                    }
+                } header: {
+                    Text("Air Mouse")
+                } footer: {
+                    Text("How far the pointer moves when you turn your iPhone.")
+                }
+                Section("Appearance") {
+                    Picker("Background", selection: $background) {
+                        ForEach(Background.allCases) { background in
+                            Text(background.title).tag(background)
+                        }
+                    }
+                    Toggle("Haptic Feedback", isOn: $haptics)
+                }
+                if case .connected(let server) = client.state {
+                    Section {
+                        Button("Forget \(server.name)", role: .destructive) {
+                            isConfirmingForget = true
+                        }
+                        .confirmationDialog("Forget \(server.name)?", isPresented: $isConfirmingForget, titleVisibility: .visible) {
+                            Button("Forget", role: .destructive) {
+                                client.forgetPairing(with: server)
+                                client.disconnect()
+                                dismiss()
+                            }
+                        } message: {
+                            Text("You’ll need to enter a new pairing code to connect again.")
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", role: .confirm) { dismiss() }
+                }
+            }
+        }
+    }
+}
