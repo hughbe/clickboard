@@ -199,6 +199,15 @@ public final class RemoteClient {
         return try await MacTask.open(to: mac, trustedMacs: trustedMacs, dial: dial)
     }
 
+    /// Opens another connection to the Mac to receive its screen as video. Call ``ScreenStream/show(_:)``
+    /// on the result to start.
+    ///
+    /// - Throws: ``MacTaskError`` with a message for the user, or `CancellationError`.
+    public func openScreen() async throws -> ScreenStream {
+        guard let mac = state.mac, let dial else { throw MacTaskError("The iPhone isn’t connected to a Mac.") }
+        return ScreenStream(try await MacTask.connect(to: mac, for: .screen, trustedMacs: trustedMacs, dial: dial))
+    }
+
     /// Sends the commands that are still queued, says goodbye to the Mac and forgets the
     /// connection. Also stops connecting again after a drop.
     public func disconnect() {
@@ -330,8 +339,8 @@ public final class RemoteClient {
         case .clipboard(let reply, let id):
             // There is no request if the user gave up waiting.
             clipboardRequests.removeValue(forKey: id)?.resume(returning: reply)
-        case .fileReceived:
-            // Files are sent on connections of their own.
+        case .fileReceived, .screen, .screenFailed:
+            // Files and the screen have connections of their own.
             break
         }
     }

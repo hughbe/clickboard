@@ -35,6 +35,20 @@ struct MenuContent: View {
                 }
             }
 
+            if host.needsScreenAccess {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Clickboard needs your permission to show this Mac’s screen on your iPhone. macOS may ask you to quit Clickboard and open it again afterwards.", systemImage: "exclamationmark.triangle.fill")
+                        .symbolRenderingMode(.multicolor)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Allow Screen Recording…") { host.requestScreenAccess() }
+                }
+            }
+
+            if !server.screenViewers.isEmpty {
+                Label("\(server.screenViewers.map(\.name).formatted(.list(type: .and))) can see this Mac’s screen.", systemImage: "display")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if let keychainProblem {
                 Label("iPhones have to pair again, because Clickboard couldn’t read the key that identifies this Mac. Quit Clickboard and open it again to retry. \(keychainProblem)", systemImage: "key.slash")
                     .fixedSize(horizontal: false, vertical: true)

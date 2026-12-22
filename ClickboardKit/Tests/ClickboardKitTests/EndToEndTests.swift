@@ -63,6 +63,14 @@ final class RecordingHost: HostController {
         return Data("icon \(processID)".utf8)
     }
 
+    /// What ``captureScreen(_:)`` returns for each display.
+    var onCapture: ((UInt32?) throws -> ScreenCapture)?
+
+    func captureScreen(_ display: UInt32?) async throws -> ScreenCapture {
+        guard let onCapture else { throw HostError("The Mac has no display to show.") }
+        return try onCapture(display)
+    }
+
     /// A folder of its own for each host.
     let filesFolder = URL.temporaryDirectory.appending(path: "ClickboardTests-\(UUID().uuidString)", directoryHint: .isDirectory)
 

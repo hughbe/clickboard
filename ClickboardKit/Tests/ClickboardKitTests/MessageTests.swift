@@ -31,6 +31,7 @@ struct MessageTests {
             .begin(purpose: .task), .run(steps: [], onlyIn: InstalledApp(bundleID: "a", name: "A"), id: 4),
             .startFile(name: "a.txt", size: 12, id: 5),
             .openLink(url: URL(string: "https://example.com/a?b=c#d")!, id: 6),
+            .begin(purpose: .screen), .showScreen(), .showScreen(display: 2), .screenShown(frame: 9),
         ]
         for command in commands {
             #expect(try Message.clickboard(command).decode(RemoteCommand.self) == command)
@@ -45,6 +46,7 @@ struct MessageTests {
             .clipboard(.stored, id: 1), .clipboard(.failed(message: "No"), id: 2),
             .clipboard(.item(ClipboardItem(.link(URL(string: "https://example.com")!), isPrivate: true)), id: 3),
             .clipboard(.item(ClipboardItem(.picture(Data([1, 2])))), id: 4),
+            .screen(displays: [MacDisplay(id: 1, name: "TV")], showing: 1), .screenFailed(message: "No"),
         ]
         for reply in replies {
             #expect(try Message.clickboard(reply).decode(ServerMessage.self) == reply)
@@ -62,6 +64,15 @@ struct PointerMathTests {
         #expect(fast.dx == 300)
         let doubled = PointerMath.trackpadDelta(dx: 0, dy: -1, speed: 2)
         #expect(doubled.dy < -2 && doubled.dx == 0)
+    }
+
+    @Test("Two fingers zoom if they move apart, and scroll if they move together")
+    func twoFingers() {
+        #expect(PointerMath.twoFingerGesture(spreadChange: 5, distance: 5) == nil)
+        #expect(PointerMath.twoFingerGesture(spreadChange: 20, distance: 6) == .zoom)
+        #expect(PointerMath.twoFingerGesture(spreadChange: -20, distance: 6) == .zoom)
+        #expect(PointerMath.twoFingerGesture(spreadChange: 6, distance: 14) == .scroll)
+        #expect(PointerMath.twoFingerGesture(spreadChange: 18, distance: 30) == .scroll)
     }
 
     @Test("A finger left on the trackpad after scrolling doesn't move the pointer")
