@@ -104,7 +104,7 @@ struct RootView: View {
             switch client.state {
             case .connected, .reconnecting:
                 RemoteView()
-            case .disconnected, .connecting:
+            case .disconnected, .connecting, .waking:
                 ConnectView()
             }
         }

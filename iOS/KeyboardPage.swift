@@ -74,7 +74,7 @@ struct KeyboardPage: View {
                     }
                 }
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100))], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 108))], spacing: 8) {
                     ForEach(Self.shortcuts) { shortcut in
                         Button {
                             client.send(.key(shortcut.key, modifiers: shortcut.modifiers))

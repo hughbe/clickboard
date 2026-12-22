@@ -35,6 +35,14 @@ final class RecordingHost: HostController {
         }
     }
 
+    /// Where phones are told that this Mac can be woken.
+    var wakeInterfaces: [WakeDetails.Interface] = []
+    var isWakeAllowed: Bool? = true
+
+    func wakeDetails(port: UInt16) async -> WakeDetails? {
+        wakeInterfaces.isEmpty ? nil : WakeDetails(interfaces: wakeInterfaces, port: port, isAllowed: isWakeAllowed)
+    }
+
     /// What is on the clipboard, or why it can't be read.
     var clipboardContents: Result<ClipboardItem, ClipboardError> = .success(ClipboardItem(.text("From the Mac")))
     /// Whether ``clipboard()`` waits, as it does while macOS asks the user.
@@ -212,7 +220,7 @@ struct EndToEndTests {
         _ = try await requestCode(client, port: port)
         server.pairing.decline(server.pairing.requests[0])
         await eventually { client.state == .disconnected }
-        #expect(client.alert == "127.0.0.1 didn’t allow this iPhone to connect.")
+        #expect(client.alert == "127.0.0.1 didn’t allow this device to connect.")
         #expect(client.pairing.request == nil)
     }
 

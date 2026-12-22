@@ -31,6 +31,10 @@ public protocol HostController: AnyObject {
     ///
     /// - Throws: An error whose description is shown to the user on the phone.
     func captureScreen(_ display: UInt32?, withSound: Bool) async throws -> ScreenCapture
+    /// How to wake the computer when it sleeps, or `nil` if it can't be woken.
+    ///
+    /// - Parameter port: The port that the server listens on.
+    func wakeDetails(port: UInt16) async -> WakeDetails?
     /// The folder to save files from phones in.
     var filesFolder: URL { get }
     /// A stream that yields whenever ``status()`` may have changed.
@@ -447,7 +451,9 @@ public final class RemoteServer {
 
     /// Tells the phone it may send commands, then sends the status whenever it changes.
     private func welcome(_ connection: Connection) async throws -> Task<Void, Never> {
-        try await connection.send(.clickboard(ServerMessage.welcome(installedApps: await host.installedApps())))
+        let apps = await host.installedApps()
+        let wake: WakeDetails? = if let port = listeningPort { await host.wakeDetails(port: port) } else { nil }
+        try await connection.send(.clickboard(ServerMessage.welcome(installedApps: apps, wake: wake)))
         let changes = host.statusChanges()
         return Task {
             var last = self.host.status()

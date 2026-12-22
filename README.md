@@ -1,9 +1,10 @@
 # Clickboard
 
-Clickboard turns an iPhone into a trackpad, keyboard and remote control for a Mac.
+Clickboard turns an iPhone or iPad into a trackpad, keyboard and remote control for a Mac.
 
 - **Trackpad**: move the pointer, tap to click, tap with two fingers to right-click, drag two
-  fingers to scroll, and touch and hold to drag.
+  fingers to scroll, and touch and hold to drag. Swipe with three fingers to open Mission Control (up),
+  show the front app's windows (down), or change desktop (left or right).
 - **See the Mac's screen**: on the Trackpad page, tap **Show Screen** for a live picture of the Mac that
   also works as a trackpad. The iPhone can play the Mac's sound as well.
 - **Air mouse**: hold the pad and point the iPhone to move the pointer. The experimental Table
@@ -27,11 +28,15 @@ Clickboard turns an iPhone into a trackpad, keyboard and remote control for a Ma
 - **Present**: go to the next or previous slide, point at a slide by turning the iPhone, and time
   the talk. The slide buttons press the arrow keys, which work in Keynote, PowerPoint, Google Slides
   and full-screen PDFs.
-- **Power**: lock, sleep, restart or shut down the Mac.
+- **Power**: lock, sleep, restart or shut down the Mac, or turn its display on or off.
+- **Wake**: wake a sleeping Mac that you have paired with, and connect to it.
+
+On an iPad, the trackpad is beside the Buttons, Keyboard and Apps pages. An iPad doesn't have the air
+mouse. The rest of this file says iPhone, but it applies to an iPad too.
 
 ## Requirements
 
-- An iPhone with iOS 26 or later, and a Mac with macOS 26 or later, on the same network.
+- An iPhone with iOS 26 or an iPad with iPadOS 26, or later, and a Mac with macOS 26 or later, on the same network.
 - Xcode 26 or later to build the apps.
 
 Xcode downloads [Communicate](https://github.com/hughbe/Communicate), the networking library that
@@ -68,6 +73,19 @@ The Mac app is signed to run locally, so macOS stops accepting this permission a
 it, even though the switch still looks on. Select Clickboard Server in the list, click **−** to
 remove it, then add the new build with **+**. Selecting your team for the **Clickboard Server**
 target too gives it a signature that stays the same between builds.
+
+## Wake the Mac
+
+Tap **Wake** beside the Mac under **Paired Macs** on the start page. The button appears once the iPhone has
+connected to a Mac with this version of Clickboard. For it to work:
+
+- **Wake for network access** must be on in the Mac's System Settings. It is under Energy, or on a laptop
+  under Battery > Options. Many laptops can wake only while they are plugged in.
+- The Mac must be asleep and not shut down, and Clickboard must have been running when it went to sleep.
+- The iPhone must be on the same network. Some networks don't pass these messages on to a sleeping Mac.
+
+The iPhone tries for about 45 seconds, and then turns on the Mac's display. The Mac may still ask for its
+password.
 
 ## Quick access
 
@@ -117,7 +135,7 @@ shared clipboard for text.
 
 | Folder | Contents |
 | ------ | -------- |
-| `iOS` | The iPhone app |
+| `iOS` | The iPhone and iPad app |
 | `Controls` | The extension with the control for Control Center |
 | `ShareSheet` | The extension that other apps show in the share sheet |
 | `QuickAccess` | Running a button from outside the app, for the iPhone app and `Controls` |
@@ -150,7 +168,7 @@ message is a Communicate message that holds JSON, for example:
    recognize each other by their saved keys.
 2. The iPhone sends `begin` to say what the connection is for. The steps below describe `remote`, the
    connection that the app keeps open.
-3. The Mac sends `welcome` with the apps it can open, then `status` with its volume and running
+3. The Mac sends `welcome` with the apps it can open and the addresses to wake it with, then `status` with its volume and running
    apps, and `status` again whenever they change. It sends each running app's icon once, in
    `appIcons`.
 4. The iPhone sends a `RemoteCommand` for each thing the user does. If the Mac can't carry one out,
@@ -180,6 +198,10 @@ If the connection drops, the iPhone connects to the same Mac again without a cod
 a few minutes, and it discards what the user does in the meantime, because a click that arrives late
 could land on something else. When the Mac app quits or the Mac goes to sleep, it says goodbye first,
 and the iPhone doesn't try again.
+
+To wake the Mac, the iPhone sends a Wake-on-LAN message to the Mac's last known IP addresses and tries to
+connect to it, which can also wake a Mac. It repeats both until the Mac answers. The Wake-on-LAN message
+isn't broadcast to the whole network, because iOS allows that only for apps that Apple has approved.
 
 The Mac closes the connection if an iPhone that it hasn't paired with sends a command. The iPhone
 sends no commands to a Mac that it hasn't paired with. After ten wrong codes in ten minutes, the Mac

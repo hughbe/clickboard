@@ -132,7 +132,7 @@ final class ScreenSender {
         while true {
             try Task.checkCancellation()
             if !isConfirmed, ContinuousClock.now - lastAnswer >= patience {
-                throw HostError("The iPhone stopped answering, so the Mac stopped sending its screen.")
+                throw HostError("The device stopped answering, so the Mac stopped sending its screen.")
             }
             if lastSent - lastShown < Self.maximumUnshown, let frame = pending {
                 pending = nil

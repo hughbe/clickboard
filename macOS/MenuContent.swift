@@ -37,7 +37,7 @@ struct MenuContent: View {
 
             if host.needsScreenAccess {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("Clickboard needs your permission to show this Mac’s screen on your iPhone. macOS may ask you to quit Clickboard and open it again afterwards.", systemImage: "exclamationmark.triangle.fill")
+                    Label("Clickboard needs your permission to show this Mac’s screen on your other device. macOS may ask you to quit Clickboard and open it again afterwards.", systemImage: "exclamationmark.triangle.fill")
                         .symbolRenderingMode(.multicolor)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Allow Screen Recording…") { host.requestScreenAccess() }
@@ -53,7 +53,7 @@ struct MenuContent: View {
             }
 
             if let keychainProblem {
-                Label("iPhones have to pair again, because Clickboard couldn’t read the key that identifies this Mac. Quit Clickboard and open it again to retry. \(keychainProblem)", systemImage: "key.slash")
+                Label("iPhones and iPads have to pair again, because Clickboard couldn’t read the key that identifies this Mac. Quit Clickboard and open it again to retry. \(keychainProblem)", systemImage: "key.slash")
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -99,7 +99,7 @@ struct MenuContent: View {
             return "Controlled by \(connected.formatted(.list(type: .and)))"
         }
         return switch server.listenerState {
-        case .ready: "Ready for your iPhone"
+        case .ready: "Ready for your iPhone or iPad"
         case .waiting: "Waiting for a network connection"
         case .failed(let error): "Couldn’t start: \(error.localizedDescription)"
         case .setup, nil: server.isRunning ? "Starting…" : "Not running"
@@ -170,7 +170,7 @@ private struct ConnectionDetails: View {
                         .background(.white, in: .rect(cornerRadius: 8))
                         .accessibilityLabel("QR code for connecting to this Mac")
                 }
-                Text("Scan with the iPhone’s Camera app, or enter this address and port in Clickboard:")
+                Text("Scan with the Camera app on your iPhone or iPad, or enter this address and port in Clickboard:")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

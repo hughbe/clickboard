@@ -14,6 +14,8 @@ public final class RemoteClient {
         case disconnected
         /// Connecting or pairing. ``RemoteClient/pairing`` has a request while the Mac shows a code.
         case connecting(name: String)
+        /// Trying to wake a Mac that sleeps, and to connect to it.
+        case waking(TrustedDevice)
         /// Ready for commands.
         case connected(TrustedDevice)
         /// The connection dropped, and the client is connecting to the same Mac again. What the Mac
@@ -25,14 +27,14 @@ public final class RemoteClient {
             switch self {
             case .disconnected: nil
             case .connecting(let name): name
-            case .connected(let mac), .reconnecting(let mac): mac.name
+            case .waking(let mac), .connected(let mac), .reconnecting(let mac): mac.name
             }
         }
 
         /// The Mac that the phone is connected to, or connecting to again.
         public var mac: TrustedDevice? {
             switch self {
-            case .disconnected, .connecting: nil
+            case .disconnected, .connecting, .waking: nil
             case .connected(let mac), .reconnecting(let mac): mac
             }
         }
@@ -74,6 +76,13 @@ public final class RemoteClient {
     private var timeout: Task<Void, Never>?
     /// Connects to the Mac again after a drop.
     private var reconnecting: Task<Void, Never>?
+    /// Wakes a Mac and connects to it.
+    private var waking: Task<Void, Never>?
+    /// Whether to turn the Mac's display on once it lets this phone in.
+    private var wakesDisplay = false
+    /// Whether the user has just told the Mac to sleep, so that it is no surprise when it disconnects.
+    private var expectsSleep = false
+    private let wakeTime: Duration
     /// The clipboard commands that the Mac hasn't answered.
     private var clipboardRequests: [Int: CheckedContinuation<ClipboardReply, any Error>] = [:]
     private var lastClipboardRequest = 0
@@ -90,12 +99,15 @@ public final class RemoteClient {
     ///     connection, because the keychain can't be read while the phone is locked.
     ///   - trustedMacs: Where to remember the Macs this phone has paired with.
     ///   - reconnectionPolicy: How often to try to connect again after a connection drops.
-    ///   - defaults: Where to save the address of a Mac, for ``MacTask``. Pass `nil` not to save it.
+    ///   - wakeTime: How long to try to wake a Mac.
+    ///   - defaults: Where to save the addresses of Macs, for ``MacTask`` and ``wake(_:)``. Pass `nil` not to
+    ///     save them.
     public init(
         name: String,
         identity: @escaping @MainActor () throws -> DeviceIdentity = { try .stored(in: "Clickboard") },
         trustedMacs: TrustedDevices = TrustedDevices(),
         reconnectionPolicy: ReconnectionPolicy = ReconnectionPolicy(),
+        wakeTime: Duration = .seconds(45),
         defaults: UserDefaults? = .standard
     ) {
         communicator = Communicator(
@@ -106,6 +118,7 @@ public final class RemoteClient {
         self.identity = identity
         self.trustedMacs = trustedMacs
         self.reconnectionPolicy = reconnectionPolicy
+        self.wakeTime = wakeTime
         self.defaults = defaults
     }
 
@@ -127,6 +140,7 @@ public final class RemoteClient {
     /// connecting again. A click that arrived late could land on something else.
     public func send(_ command: RemoteCommand) {
         guard isConnected else { return }
+        expectsSleep = command == .power(.sleep)
         outbox?.enqueue(command)
     }
 
@@ -173,7 +187,7 @@ public final class RemoteClient {
     /// Sends a clipboard command and waits for the Mac's answer.
     private func request(_ command: (Int) -> RemoteCommand) async throws -> ClipboardReply {
         try Task.checkCancellation()
-        guard isConnected, let outbox else { throw ClipboardError("The iPhone isn’t connected to the Mac.") }
+        guard isConnected, let outbox else { throw ClipboardError("Clickboard isn’t connected to the Mac.") }
         lastClipboardRequest += 1
         let id = lastClipboardRequest
         let reply = try await withTaskCancellationHandler {
@@ -195,7 +209,7 @@ public final class RemoteClient {
     ///
     /// - Throws: ``MacTaskError`` with a message for the user, or `CancellationError`.
     public func openTask() async throws -> MacTask {
-        guard let mac = state.mac, let dial else { throw MacTaskError("The iPhone isn’t connected to a Mac.") }
+        guard let mac = state.mac, let dial else { throw MacTaskError("Clickboard isn’t connected to a Mac.") }
         return try await MacTask.open(to: mac, trustedMacs: trustedMacs, dial: dial)
     }
 
@@ -204,7 +218,7 @@ public final class RemoteClient {
     ///
     /// - Throws: ``MacTaskError`` with a message for the user, or `CancellationError`.
     public func openScreen() async throws -> ScreenStream {
-        guard let mac = state.mac, let dial else { throw MacTaskError("The iPhone isn’t connected to a Mac.") }
+        guard let mac = state.mac, let dial else { throw MacTaskError("Clickboard isn’t connected to a Mac.") }
         return ScreenStream(try await MacTask.connect(to: mac, for: .screen, trustedMacs: trustedMacs, dial: dial))
     }
 
@@ -219,6 +233,69 @@ public final class RemoteClient {
     public func forget(_ mac: TrustedDevice) {
         if state.mac?.id == mac.id { disconnect() }
         trustedMacs.remove(mac)
+        if let defaults { WakeDetails.save(nil, for: mac.identity, in: defaults) }
+    }
+
+    // MARK: Waking
+
+    /// Whether the phone knows enough about a Mac to try to wake it. It learns this when it connects.
+    public func canWake(_ mac: TrustedDevice) -> Bool { wakeDetails(for: mac) != nil }
+
+    private func wakeDetails(for mac: TrustedDevice) -> WakeDetails? {
+        defaults.flatMap { WakeDetails.saved(for: mac.identity, in: $0) }
+    }
+
+    /// Wakes a Mac that sleeps and connects to it. Also works if the Mac is awake already.
+    ///
+    /// A Mac wakes for a connection to an app that was listening when it went to sleep, or for a message
+    /// to its network interface. This tries both, again and again, because waking takes a while.
+    public func wake(_ mac: TrustedDevice) {
+        guard let details = wakeDetails(for: mac), let communicator = prepareToConnect() else { return }
+        state = .waking(mac)
+        waking = Task {
+            // The Mac may have another address now, or a device such as an Apple TV may answer for it.
+            var peer: Peer?
+            let searching = Task {
+                for try await peers in communicator.browse() { peer = peers.first { $0.name == mac.name } }
+            }
+            defer { searching.cancel() }
+            let deadline = ContinuousClock.now + wakeTime
+            while ContinuousClock.now < deadline, !Task.isCancelled {
+                await details.sendMagicPackets()
+                var addresses: [(host: String, port: UInt16)?] = details.interfaces.map { ($0.host, details.port) }
+                if peer != nil { addresses.append(nil) }
+                for address in addresses {
+                    let dial: @MainActor () -> Connection = { [peer] in
+                        if let address { communicator.connect(host: address.host, port: address.port) } else { communicator.connect(to: peer!) }
+                    }
+                    do {
+                        let connection = try await MacTask.connect(
+                            to: mac, for: nil, trustedMacs: trustedMacs, within: .seconds(5), dial: dial
+                        )
+                        guard !Task.isCancelled else { return await connection.close() }
+                        waking = nil
+                        self.address = address
+                        self.dial = dial
+                        wakesDisplay = true
+                        run(connection, pairedMac: mac)
+                        return
+                    } catch let error as MacTaskError where error.isFinal {
+                        guard !Task.isCancelled else { return }
+                        reset()
+                        alert = error.localizedDescription
+                        return
+                    } catch {
+                        // It isn't awake yet.
+                    }
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
+            guard !Task.isCancelled else { return }
+            reset()
+            alert = details.isAllowed == false
+                ? "\(mac.name) isn’t set to wake for the network. When it’s awake, open System Settings on the Mac, search for “Wake for network access” and turn it on."
+                : "Couldn’t wake \(mac.name). It may be shut down or on another network. Many laptops wake for the network only while they’re plugged in."
+        }
     }
 
     // MARK: Connection
@@ -226,19 +303,26 @@ public final class RemoteClient {
     private func start(
         name: String, address: (host: String, port: UInt16)? = nil, connect: @escaping (Communicator) -> Connection
     ) {
-        disconnect()
-        var communicator = communicator
-        do {
-            communicator.identity = try identity()
-        } catch {
-            alert = "Clickboard can’t connect without the key that identifies this iPhone. \(error.localizedDescription)"
-            return
-        }
+        guard let communicator = prepareToConnect() else { return }
         state = .connecting(name: name)
-        alert = nil
         self.address = address
         dial = { connect(communicator) }
         run(connect(communicator))
+    }
+
+    /// Ends the current connection, and returns a communicator with this phone's key. Returns `nil` and
+    /// tells the user if the key can't be read.
+    private func prepareToConnect() -> Communicator? {
+        disconnect()
+        alert = nil
+        var communicator = communicator
+        do {
+            communicator.identity = try identity()
+            return communicator
+        } catch {
+            alert = "Clickboard can’t connect without the key that identifies this device. \(error.localizedDescription)"
+            return nil
+        }
     }
 
     /// Pairs on a new connection if that is needed, then sends commands and receives until it ends.
@@ -313,11 +397,16 @@ public final class RemoteClient {
 
     private func receive(_ message: ServerMessage, from mac: TrustedDevice, on connection: Connection) {
         guard connection === self.connection else { return }
-        if case .welcome(let apps) = message {
+        if case .welcome(let apps, let wake) = message {
             timeout?.cancel()
             dropsBeforeWelcome = 0
             installedApps = apps
             state = .connected(mac)
+            if let wake, let defaults { WakeDetails.save(wake, for: mac.identity, in: defaults) }
+            if wakesDisplay {
+                wakesDisplay = false
+                send(.power(.wakeDisplay))
+            }
             if let address { SavedAddress(mac: mac.identity, host: address.host, port: address.port).save(in: defaults) }
         }
         guard isConnected else { return }
@@ -352,13 +441,17 @@ public final class RemoteClient {
             reconnect(connection, to: mac)
             return
         }
-        let previous = state
+        let previous = state, sleeps = expectsSleep
         reset()
         switch previous {
         case .disconnected:
             break
         case .connecting(let name):
             alert = Self.message(for: error, connectingTo: name)
+        case .waking(let mac):
+            alert = Self.message(for: error, connectingTo: mac.name)
+        case .connected where sleeps && error == nil:
+            break
         case .connected(let mac), .reconnecting(let mac):
             alert = error == nil
                 ? "\(mac.name) closed the connection."
@@ -385,7 +478,7 @@ public final class RemoteClient {
                 reset()
                 alert = switch error as? ReconnectionError {
                 case .pairingNeeded:
-                    "\(mac.name) no longer recognizes this iPhone. Connect to it again to pair."
+                    "\(mac.name) no longer recognizes this device. Connect to it again to pair."
                 case .differentDevice:
                     "The connection to \(mac.name) was lost, and a different device answered at its address."
                 case .notPossible, .keepsDropping, nil:
@@ -404,7 +497,7 @@ public final class RemoteClient {
         }
         return switch error as? PairingError {
         case .declined:
-            "\(name) didn’t allow this iPhone to connect."
+            "\(name) didn’t allow this device to connect."
         case .unavailable:
             "\(name) isn’t accepting new devices right now. Try again in a few minutes."
         case .expired:
@@ -416,7 +509,7 @@ public final class RemoteClient {
         case .stopped:
             "\(name) stopped pairing."
         case .notTrusted:
-            "\(name) no longer recognizes this iPhone. Connect to it again to pair."
+            "\(name) no longer recognizes this device. Connect to it again to pair."
         case nil:
             "Couldn’t connect to \(name). Check that Clickboard is running on the Mac and that both devices are on the same network."
         }
@@ -426,6 +519,10 @@ public final class RemoteClient {
     private func reset() {
         reconnecting?.cancel()
         reconnecting = nil
+        waking?.cancel()
+        waking = nil
+        wakesDisplay = false
+        expectsSleep = false
         dropsBeforeWelcome = 0
         letGoOfConnection()
         state = .disconnected

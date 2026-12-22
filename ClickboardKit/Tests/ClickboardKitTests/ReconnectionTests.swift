@@ -273,7 +273,7 @@ struct ReconnectionTests {
         server.forget(try #require(server.pairing.trustedDevices.all.first))
         relay.unblock()
         await eventually { client.state == .disconnected }
-        #expect(client.alert == "Test Mac no longer recognizes this iPhone. Connect to it again to pair.")
+        #expect(client.alert == "Test Mac no longer recognizes this device. Connect to it again to pair.")
         #expect(client.pairing.request == nil)
         await eventually { server.pairing.requests.isEmpty }
         try await expectNoMoreTries(relay)

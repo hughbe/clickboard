@@ -4,6 +4,7 @@ import ApplicationServices
 import AudioToolbox
 import ClickboardKit
 import CoreAudio
+import IOKit.pwr_mgt
 import Observation
 
 /// Carries out commands on this Mac: moves the pointer, types, presses media keys, changes the
@@ -93,6 +94,12 @@ public final class MacHostController: HostController {
     }
 
     // MARK: HostController
+
+    public func wakeDetails(port: UInt16) async -> WakeDetails? {
+        let interfaces = NetworkInterfaces.current()
+        guard !interfaces.isEmpty else { return nil }
+        return WakeDetails(interfaces: interfaces, port: port, isAllowed: await NetworkInterfaces.wakesForNetwork())
+    }
 
     public func captureScreen(_ display: UInt32?, withSound: Bool) async throws -> ScreenCapture {
         // Asking adds this app to the list in System Settings, and shows a prompt the first time.
@@ -216,6 +223,10 @@ public final class MacHostController: HostController {
             input.press(.character("q"), modifiers: [.control, .command])
         case .sleepDisplay:
             try Self.run("/usr/bin/pmset", "displaysleepnow")
+        case .wakeDisplay:
+            // Also keeps a Mac awake that the network woke, which otherwise sleeps again after a moment.
+            var assertion = IOPMAssertionID(0)
+            IOPMAssertionDeclareUserActivity("Clickboard" as CFString, kIOPMUserActiveLocal, &assertion)
         case .sleep:
             try Self.run("/usr/bin/pmset", "sleepnow")
         case .restart, .shutDown:
