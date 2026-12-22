@@ -4,7 +4,8 @@ Clickboard turns an iPhone into a trackpad, keyboard and remote control for a Ma
 
 - **Trackpad**: move the pointer, tap to click, tap with two fingers to right-click, drag two
   fingers to scroll, and touch and hold to drag.
-- **Air mouse**: hold the pad and point the iPhone to move the pointer.
+- **Air mouse**: hold the pad and point the iPhone to move the pointer. The experimental Table
+  mode follows the iPhone as you slide it on a table, in short, quick strokes.
 - **Keyboard**: type with the iPhone's keyboard, press keys it lacks, and use shortcuts.
 - **Media**: play, pause, skip tracks and set the volume.
 - **Apps**: switch to, hide, quit and open apps.

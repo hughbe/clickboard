@@ -9,6 +9,10 @@ enum SettingsKey {
     static let airMouseSensitivity = "airMouseSensitivity"
     /// Points per radian. Turning the iPhone about 40° crosses a MacBook's screen.
     static let defaultAirMouseSensitivity = 2000.0
+    static let airMouseMode = "airMouseMode"
+    static let tableSensitivity = "tableSensitivity"
+    /// Points per metre. Sliding the iPhone about 12 cm crosses a MacBook's screen.
+    static let defaultTableSensitivity = 12_000.0
     static let haptics = "haptics"
     static let background = "background"
 }
@@ -55,6 +59,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.scrollSpeed) private var scrollSpeed = 1.0
     @AppStorage(SettingsKey.naturalScrolling) private var naturalScrolling = true
     @AppStorage(SettingsKey.airMouseSensitivity) private var airMouseSensitivity = SettingsKey.defaultAirMouseSensitivity
+    @AppStorage(SettingsKey.tableSensitivity) private var tableSensitivity = SettingsKey.defaultTableSensitivity
     @AppStorage(SettingsKey.haptics) private var haptics = true
     @AppStorage(SettingsKey.background) private var background = Background.none
     @State private var isConfirmingForget = false
@@ -72,13 +77,16 @@ struct SettingsView: View {
                     Toggle("Natural Scrolling", isOn: $naturalScrolling)
                 }
                 Section {
-                    LabeledContent("Sensitivity") {
+                    LabeledContent("Pointing") {
                         Slider(value: $airMouseSensitivity, in: 500...5000)
+                    }
+                    LabeledContent("On a Table") {
+                        Slider(value: $tableSensitivity, in: 4000...30_000)
                     }
                 } header: {
                     Text("Air Mouse")
                 } footer: {
-                    Text("How far the pointer moves when you turn your iPhone.")
+                    Text("How far the pointer moves when you turn your iPhone, or slide it on a table.")
                 }
                 Section("Appearance") {
                     Picker("Background", selection: $background) {
