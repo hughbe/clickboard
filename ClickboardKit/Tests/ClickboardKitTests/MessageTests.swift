@@ -13,7 +13,7 @@ struct MessageTests {
     func readableJSON() throws {
         #expect(try json(ClientMessage.command(.moveBy(dx: 4, dy: -2))) == #"{"command":{"command":{"moveBy":{"dx":4,"dy":-2}}}}"#)
         #expect(try json(ClientMessage.command(.key(.character("c"), modifiers: [.command]))) == #"{"command":{"command":{"key":{"key":{"character":{"character":"c"}},"modifiers":["command"]}}}}"#)
-        #expect(try json(ClientMessage.pair(code: "012345")) == #"{"pair":{"code":"012345"}}"#)
+        #expect(try json(ClientMessage.pairingShare(value: Data([1, 2, 3]))) == #"{"pairingShare":{"value":"AQID"}}"#)
         #expect(try json(ServerMessage.pairingFailed(attemptsLeft: 2)) == #"{"pairingFailed":{"attemptsLeft":2}}"#)
     }
 
@@ -29,9 +29,11 @@ struct MessageTests {
             let message = try Message.clickboard(ClientMessage.command(command))
             #expect(try message.decode(ClientMessage.self) == .command(command))
         }
-        let server = ServerInfo(id: UUID(), name: "Studio")
+        for message in [ClientMessage.resume, .requestPairing, .pairingShare(value: Data([1])), .pairingProof(value: Data([2]))] {
+            #expect(try Message.clickboard(message).decode(ClientMessage.self) == message)
+        }
         let replies: [ServerMessage] = [
-            .hello(server), .pairingRequired, .paired(token: "abc"), .welcome(installedApps: [InstalledApp(bundleID: "a", name: "A")]),
+            .pairingRequired, .pairingShare(value: Data([3])), .pairingFailed(attemptsLeft: 1), .paired(proof: Data([4])), .welcome(installedApps: [InstalledApp(bundleID: "a", name: "A")]),
             .status(ServerStatus(volume: 0.5, isMuted: false, runningApps: [RunningApp(processID: 3, bundleID: nil, name: "X")])),
             .appIcons([AppIcon(processID: 3, png: Data([1, 2]))]), .pairingUnavailable,
             .commandFailed(message: "No"),

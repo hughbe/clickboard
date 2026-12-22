@@ -1,6 +1,7 @@
 import AppKit
 import ClickboardKit
 import ClickboardServer
+import Communicate
 import SwiftUI
 
 /// The Mac half of Clickboard. It lives in the menu bar and carries out what paired iPhones ask.
@@ -8,11 +9,21 @@ import SwiftUI
 struct ClickboardServerApp: App {
     @State private var host: MacHostController
     @State private var server: RemoteServer
+    /// Why the key that identifies this Mac couldn't be read, if it couldn't.
+    private var keychainProblem: String?
 
     init() {
         let host = MacHostController()
-        let info = ServerInfo(id: Self.serverID, name: Host.current().localizedName ?? "Mac")
-        let server = RemoteServer(info: info, host: host, pairing: PairingStore())
+        // Without the saved key, phones can't recognize this Mac and have to pair again. The menu
+        // says so.
+        let identity = Result { try DeviceIdentity.stored(in: "Clickboard Server") }
+        let server = RemoteServer(
+            name: Host.current().localizedName ?? "Mac",
+            identity: (try? identity.get()) ?? DeviceIdentity(),
+            host: host,
+            pairing: PairingStore()
+        )
+        if case .failure(let error) = identity { keychainProblem = error.localizedDescription }
         server.start()
         _host = State(initialValue: host)
         _server = State(initialValue: server)
@@ -20,7 +31,7 @@ struct ClickboardServerApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuContent()
+            MenuContent(keychainProblem: keychainProblem)
                 .environment(host)
                 .environment(server)
         } label: {
@@ -40,15 +51,6 @@ struct ClickboardServerApp: App {
         .defaultPosition(.center)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
-    }
-
-    /// The identifier phones save their tokens under. Created the first time the app runs.
-    private static var serverID: UUID {
-        let key = "serverID"
-        if let id = UserDefaults.standard.string(forKey: key).flatMap(UUID.init) { return id }
-        let id = UUID()
-        UserDefaults.standard.set(id.uuidString, forKey: key)
-        return id
     }
 }
 

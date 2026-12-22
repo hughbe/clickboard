@@ -7,6 +7,9 @@ import SwiftUI
 
 /// The panel that opens from the menu bar icon.
 struct MenuContent: View {
+    /// Why the key that identifies this Mac couldn't be read, if it couldn't.
+    var keychainProblem: String?
+
     @Environment(MacHostController.self) private var host
     @Environment(RemoteServer.self) private var server
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
@@ -15,7 +18,7 @@ struct MenuContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(server.info.name)
+                Text(server.name)
                     .font(.headline)
                 Text(statusText)
                     .font(.callout)
@@ -31,6 +34,11 @@ struct MenuContent: View {
                 }
             }
 
+            if let keychainProblem {
+                Label("iPhones have to pair again, because Clickboard couldn’t read the key that identifies this Mac. Quit Clickboard and open it again to retry. \(keychainProblem)", systemImage: "key.slash")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             ForEach(server.pairingRequests) { request in
                 PairingCode(request: request)
                     .frame(maxWidth: .infinity)
@@ -43,7 +51,7 @@ struct MenuContent: View {
 
             if let address = LocalAddress.current, let port = server.listeningPort {
                 Divider()
-                ConnectionDetails(name: server.info.name, address: address, port: port)
+                ConnectionDetails(name: server.name, address: address, port: port)
             }
 
             Divider()
