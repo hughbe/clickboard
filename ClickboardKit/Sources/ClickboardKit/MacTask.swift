@@ -188,6 +188,15 @@ public final class MacTask {
         try await answer(to: id, within: timeout, late: "“\(button.title)” took too long, so the Mac stopped before its remaining steps.")
     }
 
+    /// Opens a web link in the Mac's default browser.
+    ///
+    /// - Throws: ``MacTaskError`` with a message for the user, or `CancellationError`.
+    public func open(_ link: URL) async throws {
+        let id = nextID()
+        try await send(.clickboard(RemoteCommand.openLink(url: link, id: id)))
+        try await answer(to: id, within: .seconds(15), late: "\(macName) didn’t say whether it opened the link.")
+    }
+
     /// Sends a file, and returns when the Mac has saved it.
     ///
     /// - Parameters:

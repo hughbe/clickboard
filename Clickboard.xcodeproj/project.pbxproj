@@ -23,9 +23,22 @@
 			isa = PBXBuildFile;
 			productRef = CF6147CB420D221821B77202;
 		};
+		CEC6424AB22DDA6DB3E4E8F4 = {
+			isa = PBXBuildFile;
+			productRef = 9CB145FBAE323227CE562C8B;
+		};
 		97EAFCDDC7A7724EEBE3D33A = {
 			isa = PBXBuildFile;
 			fileRef = C92C223A1212B3311762DEE5;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+				);
+			};
+		};
+		B8375EFA8BA6A498EE7DF321 = {
+			isa = PBXBuildFile;
+			fileRef = 2CA33ED8DC71586A9D957F54;
 			settings = {
 				ATTRIBUTES = (
 					RemoveHeadersOnCopy,
@@ -42,6 +55,13 @@
 			remoteGlobalIDString = E712BFAD1452A895643CBE9C;
 			remoteInfo = "Clickboard Controls";
 		};
+		DA522A7F29643241F78C3413 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4DC844ABCCFC0D132D087C1C;
+			proxyType = 1;
+			remoteGlobalIDString = 2EC257626FBB6C69840D12D6;
+			remoteInfo = "Clickboard Share";
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -52,6 +72,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				97EAFCDDC7A7724EEBE3D33A,
+				B8375EFA8BA6A498EE7DF321,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -78,6 +99,13 @@
 			explicitFileType = "wrapper.app-extension";
 			includeInIndex = 0;
 			path = "Clickboard Controls.appex";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		2CA33ED8DC71586A9D957F54 = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = "Clickboard Share.appex";
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
 /* End PBXFileReference section */
@@ -107,6 +135,14 @@
 			);
 			target = E712BFAD1452A895643CBE9C;
 		};
+		5A0DB881D45A2D1A8B7F3021 = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				ClickboardShare.entitlements,
+				Info.plist,
+			);
+			target = 2EC257626FBB6C69840D12D6;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -134,9 +170,27 @@
 			path = Controls;
 			sourceTree = "<group>";
 		};
+		196F6E072A1D982CF4E2F611 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5A0DB881D45A2D1A8B7F3021,
+			);
+			path = ShareSheet;
+			sourceTree = "<group>";
+		};
 		712CDF9D803DFD6DDCE09D28 = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = QuickAccess;
+			sourceTree = "<group>";
+		};
+		508910B8FD4DFBD37359AD6A = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		A662D5DF26BF0554D57C63EE = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Sending;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -167,6 +221,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D884F33C4C00D4263DAA2169 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CEC6424AB22DDA6DB3E4E8F4,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -176,6 +238,7 @@
 				B365B3066B18CDDAE90430C6,
 				9545A1F1C954C21D02ED1202,
 				C92C223A1212B3311762DEE5,
+				2CA33ED8DC71586A9D957F54,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -184,8 +247,11 @@
 			isa = PBXGroup;
 			children = (
 				1BDF605991920DB11CBDF850,
-				712CDF9D803DFD6DDCE09D28,
+				196F6E072A1D982CF4E2F611,
 				48F825FB7CAF8CB2F992EFB9,
+				712CDF9D803DFD6DDCE09D28,
+				A662D5DF26BF0554D57C63EE,
+				508910B8FD4DFBD37359AD6A,
 				8B06DF0295926EFCDCC1F9E1,
 				86024CAD1E83101D97359D73,
 			);
@@ -207,10 +273,13 @@
 			);
 			dependencies = (
 				F928F7FCAFBEC0522604E09B,
+				2FA7C855B8BCBFF16344A60B,
 			);
 			fileSystemSynchronizedGroups = (
 				1BDF605991920DB11CBDF850,
 				712CDF9D803DFD6DDCE09D28,
+				A662D5DF26BF0554D57C63EE,
+				508910B8FD4DFBD37359AD6A,
 			);
 			name = "Clickboard";
 			packageProductDependencies = (
@@ -259,6 +328,7 @@
 			fileSystemSynchronizedGroups = (
 				48F825FB7CAF8CB2F992EFB9,
 				712CDF9D803DFD6DDCE09D28,
+				508910B8FD4DFBD37359AD6A,
 			);
 			name = "Clickboard Controls";
 			packageProductDependencies = (
@@ -266,6 +336,31 @@
 			);
 			productName = "Clickboard Controls";
 			productReference = C92C223A1212B3311762DEE5;
+			productType = "com.apple.product-type.app-extension";
+		};
+		2EC257626FBB6C69840D12D6 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EE5E633617BEC0A3DE54C7E1;
+			buildPhases = (
+				7305C79DA853D33E374957CB,
+				D884F33C4C00D4263DAA2169,
+				C10AFECCAB24D3DDF8722845,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				196F6E072A1D982CF4E2F611,
+				A662D5DF26BF0554D57C63EE,
+				508910B8FD4DFBD37359AD6A,
+			);
+			name = "Clickboard Share";
+			packageProductDependencies = (
+				9CB145FBAE323227CE562C8B,
+			);
+			productName = "Clickboard Share";
+			productReference = 2CA33ED8DC71586A9D957F54;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -297,6 +392,7 @@
 			targets = (
 				088879E29F07324ED7F54FEF,
 				E712BFAD1452A895643CBE9C,
+				2EC257626FBB6C69840D12D6,
 				B4BDC10B356E1B1C8EA96CFC,
 			);
 		};
@@ -318,6 +414,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		9410FC4E5FB067601E41735F = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C10AFECCAB24D3DDF8722845 = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -348,6 +451,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7305C79DA853D33E374957CB = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -355,6 +465,11 @@
 			isa = PBXTargetDependency;
 			target = E712BFAD1452A895643CBE9C;
 			targetProxy = 77AC8A9F5D1BAB1669F1ED5F;
+		};
+		2FA7C855B8BCBFF16344A60B = {
+			isa = PBXTargetDependency;
+			target = 2EC257626FBB6C69840D12D6;
+			targetProxy = DA522A7F29643241F78C3413;
 		};
 /* End PBXTargetDependency section */
 
@@ -523,6 +638,30 @@
 			};
 			name = Debug;
 		};
+		CC45862D70850E041C110D62 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareSheet/ClickboardShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ShareSheet/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Clickboard;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.hughbe.Clickboard.Share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
 		5AB0E9CA62170BCF7220725C = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -539,6 +678,30 @@
 					"@executable_path/../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.hughbe.Clickboard.Controls;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		E6A644394CCB8E9DCBCA88B1 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareSheet/ClickboardShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ShareSheet/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Clickboard;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.hughbe.Clickboard.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -586,6 +749,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		EE5E633617BEC0A3DE54C7E1 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CC45862D70850E041C110D62,
+				E6A644394CCB8E9DCBCA88B1,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -609,6 +781,10 @@
 			productName = ClickboardServer;
 		};
 		CF6147CB420D221821B77202 = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ClickboardKit;
+		};
+		9CB145FBAE323227CE562C8B = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ClickboardKit;
 		};

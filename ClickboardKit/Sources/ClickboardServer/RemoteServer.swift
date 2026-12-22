@@ -254,6 +254,8 @@ public final class RemoteServer {
                 await start(steps, onlyIn: app, id: id, for: connection)
             case .stop(let id):
                 stopRun(for: connection.id, id: id)
+            case .openLink(let url, let id):
+                Task { await open(url, id: id, for: connection) }
             case .getClipboard(let id):
                 // This can wait for the user too, and it takes time to make a large picture smaller.
                 Task {
@@ -270,7 +272,7 @@ public final class RemoteServer {
         }
     }
 
-    /// Runs a button or receives files, and sends nothing but answers.
+    /// Runs a button, opens links or receives files, and sends nothing but answers.
     private func serveTask(_ connection: Connection) async throws {
         var file: (receiver: FileReceiver, id: Int)?
         defer {
@@ -308,6 +310,8 @@ public final class RemoteServer {
                 await start(steps, onlyIn: app, id: id, for: connection)
             case .stop(let id):
                 stopRun(for: connection.id, id: id)
+            case .openLink(let url, let id):
+                await open(url, id: id, for: connection)
             case .startFile(let name, let size, let id):
                 if let receiver = file?.receiver { await receiver.discard() }
                 file = nil
@@ -331,6 +335,22 @@ public final class RemoteServer {
         } catch {
             try? await connection.send(.clickboard(ServerMessage.commandFailed(message: error.localizedDescription)))
         }
+    }
+
+    /// Opens a web link, and tells the phone when that is done.
+    ///
+    /// Other links could open a file on this Mac or make an app do something, so they are refused.
+    private func open(_ url: URL, id: Int, for connection: Connection) async {
+        var failure: String?
+        do {
+            guard ["http", "https"].contains(url.scheme?.lowercased()), url.host()?.isEmpty == false else {
+                throw HostError("Clickboard can open only web links on the Mac.")
+            }
+            try await host.perform(.openLink(url: url, id: id))
+        } catch {
+            failure = error.localizedDescription
+        }
+        try? await connection.send(.clickboard(ServerMessage.finished(id: id, failure: failure)))
     }
 
     /// Starts carrying out the steps of a button, and tells the phone when they are done.
