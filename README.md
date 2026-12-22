@@ -61,6 +61,9 @@ You can change the answer in System Settings, under Privacy & Security > Files &
 If the Mac isn't listed, open **Connect by Address** in its menu and scan the QR code with the
 iPhone's Camera app.
 
+The iPhone's start page lists the Macs that you have paired with. Swipe left on one to forget it, for
+example after you have sold that Mac. The iPhone doesn't have to be connected to it.
+
 The Mac app is signed to run locally, so macOS stops accepting this permission after you rebuild
 it, even though the switch still looks on. Select Clickboard Server in the list, click **−** to
 remove it, then add the new build with **+**. Selecting your team for the **Clickboard Server**

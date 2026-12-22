@@ -46,6 +46,23 @@ struct ConnectView: View {
                     Text("To connect without searching, scan the QR code in Clickboard’s menu on the Mac with the Camera app.")
                 }
 
+                if !client.trustedMacs.all.isEmpty {
+                    Section {
+                        ForEach(client.trustedMacs.mostRecentFirst) { mac in
+                            PairedMacRow(mac: mac)
+                                .swipeActions(allowsFullSwipe: false) {
+                                    Button("Forget", systemImage: "trash", role: .destructive) {
+                                        withAnimation { client.forget(mac) }
+                                    }
+                                }
+                        }
+                    } header: {
+                        Text("Paired Macs")
+                    } footer: {
+                        Text("Swipe left on a Mac to forget it. To connect to it again, you’ll need a new pairing code.")
+                    }
+                }
+
                 Section("Set Up") {
                     Text("Run the Clickboard app on your Mac. It adds an icon to the menu bar and shows up here when both devices are on the same Wi-Fi network.")
                         .foregroundStyle(.secondary)
@@ -82,6 +99,21 @@ struct ConnectView: View {
                 }
             }
         }
+    }
+}
+
+/// A Mac that this iPhone can connect to without a code, even if it isn't on this network now.
+private struct PairedMacRow: View {
+    let mac: TrustedDevice
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(mac.name)
+            Text("Last connected \(mac.lastConnectedAt ?? mac.pairedAt, format: Date.FormatStyle(date: .abbreviated, time: .shortened))")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

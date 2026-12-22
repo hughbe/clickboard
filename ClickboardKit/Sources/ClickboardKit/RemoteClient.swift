@@ -214,7 +214,8 @@ public final class RemoteClient {
         reset()
     }
 
-    /// Disconnects from a Mac and forgets it, so the next connection asks for a pairing code.
+    /// Forgets a Mac, so the next connection to it asks for a pairing code. If the phone is connected to
+    /// that Mac, this also disconnects.
     public func forget(_ mac: TrustedDevice) {
         if state.mac?.id == mac.id { disconnect() }
         trustedMacs.remove(mac)
