@@ -273,7 +273,7 @@ public final class RemoteClient {
                     "\(mac.name) no longer recognizes this iPhone. Connect to it again to pair."
                 case .differentDevice:
                     "The connection to \(mac.name) was lost, and a different device answered at its address."
-                case .notPossible, nil:
+                case .notPossible, .keepsDropping, nil:
                     "The connection to \(mac.name) was lost. Check that Clickboard is running on the Mac and that both devices are on the same network."
                 }
             }
@@ -300,6 +300,8 @@ public final class RemoteClient {
             "\(name) couldn’t prove that it showed the code, so it may not be your Mac. Clickboard disconnected from it."
         case .stopped:
             "\(name) stopped pairing."
+        case .notTrusted:
+            "\(name) no longer recognizes this iPhone. Connect to it again to pair."
         case nil:
             "Couldn’t connect to \(name). Check that Clickboard is running on the Mac and that both devices are on the same network."
         }

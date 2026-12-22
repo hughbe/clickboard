@@ -73,7 +73,7 @@ struct ConnectView: View {
             .pairingPrompt(client.pairing)
             .task {
                 do {
-                    for try await peers in client.communicator.peers() {
+                    for try await peers in client.communicator.browse() {
                         self.peers = peers
                         browseError = nil
                     }

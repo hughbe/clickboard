@@ -302,7 +302,7 @@ struct ReconnectionTests {
         let (ports, continuation) = AsyncStream.makeStream(of: UInt16.self)
         let communicator = Communicator(serviceType: Clickboard.serviceType, name: "Broken Mac")
         let listener = Task {
-            try await communicator.publish(advertise: false, onStateChange: {
+            try await communicator.host(advertise: false, onStateChange: {
                 if case .ready(let port?) = $0 { continuation.yield(port) }
             }, handler: { connection in
                 let number = accepted.withLock { $0 += 1; return $0 }
