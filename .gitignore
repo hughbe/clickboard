@@ -532,3 +532,10 @@ fastlane/test_output
 # should be stored in the .pubxml.user file.
 
 # End of https://www.gitignore.io/api/swift,xcode,csharp,carthage,cocoapods,visualstudio,visualstudiocode
+# Swift and Xcode
+.build/
+.swiftpm/
+Package.resolved
+xcuserdata/
+*.xcuserstate
+.DS_Store

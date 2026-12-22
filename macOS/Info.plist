@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Clickboard asks System Events to restart or shut down this Mac when you choose that on your iPhone.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_clickboard._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Clickboard lets your iPhone find and control this Mac over your local network.</string>
+</dict>
+</plist>
