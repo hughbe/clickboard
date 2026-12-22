@@ -14,8 +14,11 @@ struct RunButtonIntent: LiveActivityIntent {
     /// while the iPhone is locked, either.
     static let authenticationPolicy = IntentAuthenticationPolicy.requiresLocalDeviceAuthentication
 
+    // Xcode 26 doesn't have this type.
+    #if compiler(>=6.4)
     @available(iOS 27.0, *)
     static var allowedExecutionTargets: IntentExecutionTargets { .main }
+    #endif
 
     @Parameter(title: "Button", requestValueDialog: "Which button?")
     var button: ButtonEntity
