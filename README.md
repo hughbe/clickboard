@@ -7,6 +7,9 @@ Clickboard turns an iPhone into a trackpad, keyboard and remote control for a Ma
 - **Air mouse**: hold the pad and point the iPhone to move the pointer. The experimental Table
   mode follows the iPhone as you slide it on a table, in short, quick strokes.
 - **Keyboard**: type with the iPhone's keyboard, press keys it lacks, and use shortcuts.
+- **Shared clipboard**: on the Keyboard page, put what you copied on the iPhone on the Mac's
+  clipboard, or the other way round. It copies text, links and pictures, and only when you tap a
+  button.
 - **Media**: play, pause, skip tracks and set the volume.
 - **Apps**: switch to, hide, quit and open apps.
 - **Present**: go to the next or previous slide, point at a slide by turning the iPhone, and time
@@ -34,6 +37,11 @@ your local copy of its folder into the Xcode project. Xcode then uses that copy.
 4. Select your team under Signing & Capabilities for the **Clickboard** target, then run it on
    your iPhone.
 5. Choose your Mac on the iPhone and type the code that the Mac shows.
+
+The first time you copy from the Mac, macOS may ask whether Clickboard Server may paste from other
+apps. You can change the answer in System Settings, under Privacy & Security > Paste from Other Apps.
+If a password manager marks what you copied as private, the iPhone doesn't show it, and removes it
+from its clipboard after two minutes.
 
 If the Mac isn't listed, open **Connect by Address** in its menu and scan the QR code with the
 iPhone's Camera app.

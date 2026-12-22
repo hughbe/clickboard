@@ -66,6 +66,9 @@ public final class RemoteClient {
     private var timeout: Task<Void, Never>?
     /// Connects to the Mac again after a drop.
     private var reconnecting: Task<Void, Never>?
+    /// The clipboard commands that the Mac hasn't answered.
+    private var clipboardRequests: [Int: CheckedContinuation<ClipboardReply, any Error>] = [:]
+    private var lastClipboardRequest = 0
     /// How many connections in a row dropped before the Mac let this phone in.
     private var dropsBeforeWelcome = 0
 
@@ -112,6 +115,45 @@ public final class RemoteClient {
     public func send(_ command: RemoteCommand) {
         guard isConnected else { return }
         outbox?.enqueue(command)
+    }
+
+    /// Puts an item on the Mac's clipboard, and returns when it is there.
+    ///
+    /// - Throws: ``ClipboardError`` with a message for the user, or `CancellationError`.
+    public func sendToClipboard(_ item: ClipboardItem) async throws {
+        let item = try await item.preparedForSending()
+        _ = try await request { .setClipboard(item: item, id: $0) }
+    }
+
+    /// Gets the item on the Mac's clipboard. This can take a while, because macOS may ask the user on
+    /// the Mac to allow it.
+    ///
+    /// - Throws: ``ClipboardError`` with a message for the user, or `CancellationError`.
+    public func clipboardItem() async throws -> ClipboardItem {
+        guard case .item(let item) = try await request({ .getClipboard(id: $0) }) else {
+            throw ClipboardError("The Mac sent an answer that Clickboard doesn’t understand.")
+        }
+        return item
+    }
+
+    /// Sends a clipboard command and waits for the Mac's answer.
+    private func request(_ command: (Int) -> RemoteCommand) async throws -> ClipboardReply {
+        try Task.checkCancellation()
+        guard isConnected, let outbox else { throw ClipboardError("The iPhone isn’t connected to the Mac.") }
+        lastClipboardRequest += 1
+        let id = lastClipboardRequest
+        let reply = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                clipboardRequests[id] = continuation
+                outbox.enqueue(command(id))
+            }
+        } onCancel: {
+            Task { @MainActor in
+                clipboardRequests.removeValue(forKey: id)?.resume(throwing: CancellationError())
+            }
+        }
+        if case .failed(let message) = reply { throw ClipboardError(message) }
+        return reply
     }
 
     /// Sends the commands that are still queued, says goodbye to the Mac and forgets the
@@ -231,6 +273,9 @@ public final class RemoteClient {
             for icon in icons { appIcons[icon.processID] = icon.png }
         case .commandFailed(let message):
             alert = message
+        case .clipboard(let reply, let id):
+            // There is no request if the user gave up waiting.
+            clipboardRequests.removeValue(forKey: id)?.resume(returning: reply)
         }
     }
 
@@ -335,5 +380,10 @@ public final class RemoteClient {
         }
         connection = nil
         outbox = nil
+        let unanswered = clipboardRequests.values
+        clipboardRequests = [:]
+        for request in unanswered {
+            request.resume(throwing: ClipboardError("The connection was lost before the Mac answered."))
+        }
     }
 }

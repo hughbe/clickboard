@@ -18,6 +18,14 @@ public protocol HostController: AnyObject {
     func installedApps() async -> [InstalledApp]
     /// A running app's icon as PNG data, 64 pixels square.
     func icon(forProcess processID: Int32) -> Data?
+    /// Reads the clipboard. The computer may ask its user first.
+    ///
+    /// - Throws: An error whose description is shown to the user on the phone.
+    func clipboard() async throws -> ClipboardItem
+    /// Replaces what is on the clipboard.
+    ///
+    /// - Throws: An error whose description is shown to the user on the phone.
+    func setClipboard(_ item: ClipboardItem) throws
     /// A stream that yields whenever ``status()`` may have changed.
     func statusChanges() -> AsyncStream<Void>
 }
@@ -216,6 +224,16 @@ public final class RemoteServer {
             case .openApp, .activateApp:
                 // Opening an app can take seconds. The pointer must keep moving meanwhile.
                 Task { await perform(command, for: connection) }
+            case .getClipboard(let id):
+                // This can wait for the user too, and it takes time to make a large picture smaller.
+                Task {
+                    await answer(id, on: connection) { .item(try await host.clipboard().preparedForSending()) }
+                }
+            case .setClipboard(let item, let id):
+                await answer(id, on: connection) {
+                    try host.setClipboard(item)
+                    return .stored
+                }
             default:
                 await perform(command, for: connection)
             }
@@ -229,6 +247,17 @@ public final class RemoteServer {
         } catch {
             try? await connection.send(.clickboard(ServerMessage.commandFailed(message: error.localizedDescription)))
         }
+    }
+
+    /// Tells the phone what became of a clipboard command.
+    private func answer(_ id: Int, on connection: Connection, with reply: () async throws -> ClipboardReply) async {
+        let result: ClipboardReply
+        do {
+            result = try await reply()
+        } catch {
+            result = .failed(message: error.localizedDescription)
+        }
+        try? await connection.send(.clickboard(ServerMessage.clipboard(result, id: id)))
     }
 
     /// Tells the phone it may send commands, then sends the status whenever it changes.

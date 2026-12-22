@@ -32,6 +32,23 @@ final class RecordingHost: HostController {
         }
     }
 
+    /// What is on the clipboard, or why it can't be read.
+    var clipboardContents: Result<ClipboardItem, ClipboardError> = .success(ClipboardItem(.text("From the Mac")))
+    /// Whether ``clipboard()`` waits, as it does while macOS asks the user.
+    var isAskingUser = false
+
+    func clipboard() async throws -> ClipboardItem {
+        let contents = clipboardContents
+        while isAskingUser { try await Task.sleep(for: .milliseconds(20)) }
+        return try contents.get()
+    }
+
+    func setClipboard(_ item: ClipboardItem) throws {
+        if case .link(let url) = item.content, url.scheme == "refused" { throw ClipboardError("The Mac couldn’t change its clipboard.") }
+        clipboardContents = .success(item)
+        commands.append(.setClipboard(item: item, id: 0))
+    }
+
     func status() -> ServerStatus { currentStatus }
 
     func installedApps() -> [InstalledApp] {
@@ -76,7 +93,7 @@ struct EndToEndTests {
     private var pairedPhones: [TrustedDevice] { server.pairing.trustedDevices.all }
 
     /// A client with the identity and the trusted Macs of the same phone each time.
-    private func makeClient(name: String = "Phone") -> RemoteClient {
+    func makeClient(name: String = "Phone") -> RemoteClient {
         RemoteClient(name: name, identity: { [phone] in phone }, trustedMacs: trustedMacs)
     }
 
@@ -91,7 +108,7 @@ struct EndToEndTests {
         code == "000000" ? "111111" : "000000"
     }
 
-    private func startServer() async throws -> UInt16 {
+    func startServer() async throws -> UInt16 {
         server.start()
         await eventually { server.listeningPort != nil }
         return try #require(server.listeningPort)
@@ -238,7 +255,7 @@ struct EndToEndTests {
     }
 
     /// Connects a new phone and pairs it.
-    private func pairedClient(port: UInt16) async -> RemoteClient {
+    func pairedClient(port: UInt16) async -> RemoteClient {
         let client = makeClient()
         client.connect(host: "127.0.0.1", port: port)
         await eventually { client.pairing.request != nil }

@@ -19,6 +19,7 @@ public final class MacHostController: HostController {
 
     @ObservationIgnored private let input = InputSynthesizer()
     @ObservationIgnored private let audio = AudioOutput()
+    @ObservationIgnored private let pasteboard = MacClipboard()
     @ObservationIgnored private var listeners: [UUID: AsyncStream<Void>.Continuation] = [:]
     @ObservationIgnored private var iconCache: [Int32: Data] = [:]
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
@@ -121,7 +122,18 @@ public final class MacHostController: HostController {
             try await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
         case .power(let action):
             try perform(action)
+        case .setClipboard, .getClipboard:
+            // The server calls the methods below for these, because the phone expects an answer.
+            break
         }
+    }
+
+    public func clipboard() async throws -> ClipboardItem {
+        try await pasteboard.read()
+    }
+
+    public func setClipboard(_ item: ClipboardItem) throws {
+        try pasteboard.write(item)
     }
 
     public func status() -> ServerStatus {
