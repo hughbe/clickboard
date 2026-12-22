@@ -81,6 +81,11 @@ struct ScreenView: View {
                     withAnimation { zoom = 1 }
                 }
             }
+            Button("Mac’s Sound", systemImage: player.playsSound ? "speaker.wave.2.fill" : "speaker.slash.fill") {
+                player.playsSound.toggle()
+            }
+            .tint(player.playsSound ? .accentColor : nil)
+            .accessibilityValue(player.playsSound ? "On" : "Off")
             if player.displays.count > 1 {
                 Menu("Display", systemImage: "display.2") {
                     Picker("Display", selection: Binding(get: { player.displayID }, set: { player.show($0) })) {
@@ -131,6 +136,19 @@ final class ScreenPlayer {
     /// The display that the user chose.
     private var chosenDisplay: UInt32?
 
+    /// Whether to play what the Mac plays. This starts off, so that the phone doesn't make a sound that
+    /// the user didn't ask for.
+    var playsSound = false {
+        didSet {
+            guard playsSound != oldValue else { return }
+            if !playsSound { stopSound() }
+            stream?.show(stream?.displayID, withSound: playsSound)
+        }
+    }
+
+    /// Plays the sound. This exists only while there is some, because creating it opens the speaker, which
+    /// could disturb another app's sound.
+    @ObservationIgnored private var sound: SoundPlayer?
     @ObservationIgnored private var unpacker = VideoUnpacker()
     @ObservationIgnored private var needsKeyframe = true
     @ObservationIgnored private var lastRestart = ContinuousClock.now - .seconds(10)
@@ -156,6 +174,7 @@ final class ScreenPlayer {
             let stream = try await client.openScreen()
             defer {
                 stream.close()
+                stopSound()
                 // Keep the last picture on screen while the phone connects again.
                 self.stream = nil
             }
@@ -166,8 +185,15 @@ final class ScreenPlayer {
                 draw(packet, from: stream)
                 stream.shown(packet)
             }
+            stream.onSound = { [weak self] packet in
+                // Some can still arrive after the user turned the sound off.
+                guard let self, playsSound else { return }
+                let player = sound ?? SoundPlayer()
+                sound = player
+                player.play(packet)
+            }
             self.stream = stream
-            stream.show(chosenDisplay)
+            stream.show(chosenDisplay, withSound: playsSound)
             while !Task.isCancelled { try await Task.sleep(for: .seconds(60)) }
         } catch {
             if !Task.isCancelled { connectionFailure = error.localizedDescription }
@@ -177,7 +203,12 @@ final class ScreenPlayer {
     func show(_ display: UInt32?) {
         chosenDisplay = display
         pointer = nil
-        stream?.show(display)
+        stream?.show(display, withSound: playsSound)
+    }
+
+    private func stopSound() {
+        sound?.finish()
+        sound = nil
     }
 
     private func draw(_ packet: VideoPacket, from stream: ScreenStream) {
@@ -190,7 +221,7 @@ final class ScreenPlayer {
             // Ask for a keyframe, but not again and again if that doesn't help.
             guard ContinuousClock.now - lastRestart > .seconds(2) else { return }
             lastRestart = .now
-            stream.show(stream.displayID)
+            stream.show(stream.displayID, withSound: playsSound)
             return
         }
         guard let sample = unpacker.sampleBuffer(for: packet) else { return }

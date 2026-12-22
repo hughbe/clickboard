@@ -44,9 +44,12 @@ struct MenuContent: View {
                 }
             }
 
-            if !server.screenViewers.isEmpty {
-                Label("\(server.screenViewers.map(\.name).formatted(.list(type: .and))) can see this Mac’s screen.", systemImage: "display")
-                    .fixedSize(horizontal: false, vertical: true)
+            ForEach(server.screenViewers) { viewer in
+                Label(
+                    viewer.hasSound ? "\(viewer.name) can see this Mac’s screen and hear its sound." : "\(viewer.name) can see this Mac’s screen.",
+                    systemImage: viewer.hasSound ? "speaker.wave.2" : "display"
+                )
+                .fixedSize(horizontal: false, vertical: true)
             }
 
             if let keychainProblem {

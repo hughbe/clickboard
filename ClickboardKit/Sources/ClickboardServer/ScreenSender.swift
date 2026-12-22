@@ -11,6 +11,8 @@ final class ScreenSender {
     private static let maximumUnshown: UInt32 = 3
     /// How long the screen has to stay the same before its last frame is sent again.
     private static let pause = Duration.milliseconds(200)
+    /// How many pieces of sound the phone can have left unconfirmed, which is about a second of sound.
+    private static let maximumUnreceived: UInt32 = 50
     /// How often to send the last frame again. The first time a frame is sent it may be blurred, because
     /// it has to be small, and each repeat adds detail.
     static let repeats = 4
@@ -19,11 +21,15 @@ final class ScreenSender {
     /// How long to wait for the phone to show a frame. A phone that was suspended or has left the network
     /// can't say that it no longer shows the screen.
     private let patience: Duration
-    /// When the phone last showed a frame, or when the first frame after that was sent.
+    /// When the phone last confirmed something, or when something was first sent after it had confirmed
+    /// everything.
     private var lastAnswer = ContinuousClock.now
+    private var lastFrameSent = ContinuousClock.now
     private var task: Task<Void, Never>?
     private var lastSent: UInt32 = 0
     private var lastShown: UInt32 = 0
+    private var lastSoundSent: UInt32 = 0
+    private var lastSoundReceived: UInt32 = 0
     /// The newest frame that hasn't been sent.
     private var pending: ScreenFrame?
     private var waiter: CheckedContinuation<Void, Never>?
@@ -67,6 +73,37 @@ final class ScreenSender {
         wake()
     }
 
+    func phoneReceivedSound(_ packet: UInt32) {
+        guard packet <= lastSoundSent else { return }
+        lastSoundReceived = max(lastSoundReceived, packet)
+        lastAnswer = .now
+        wake()
+    }
+
+    /// Whether the phone has confirmed everything that was sent.
+    private var isConfirmed: Bool { lastSent == lastShown && lastSoundSent == lastSoundReceived }
+
+    /// Call this just before sending something that the phone confirms.
+    private func willSend() {
+        guard isConfirmed else { return }
+        lastAnswer = .now
+        // The loop has to start checking how long the answer takes.
+        wake()
+    }
+
+    private func sendSound(_ sound: AsyncStream<Data>) async {
+        var gate = SilenceGate()
+        for await samples in sound {
+            guard !Task.isCancelled else { return }
+            guard gate.passes(samples), lastSoundSent - lastSoundReceived < Self.maximumUnreceived else { continue }
+            willSend()
+            lastSoundSent += 1
+            let packet = SoundPacket(number: lastSoundSent, samples: samples)
+            // If the connection has failed, the task that receives from it ends the session.
+            guard (try? await send(Message(contentType: .audio, content: packet.data))) != nil else { return }
+        }
+    }
+
     private func run(_ capture: ScreenCapture) async throws {
         try await send(.clickboard(ServerMessage.screen(displays: capture.displays, showing: capture.displayID)))
         let encoder = ScreenEncoder()
@@ -84,13 +121,17 @@ final class ScreenSender {
             }
             wake()
         }
-        defer { reader.cancel() }
+        let speaker = capture.sound.map { sound in Task { await sendSound(sound) } }
+        defer {
+            reader.cancel()
+            speaker?.cancel()
+        }
 
         var last: ScreenFrame?
         var repeatsLeft = 0
         while true {
             try Task.checkCancellation()
-            if lastSent != lastShown, ContinuousClock.now - lastAnswer >= patience {
+            if !isConfirmed, ContinuousClock.now - lastAnswer >= patience {
                 throw HostError("The iPhone stopped answering, so the Mac stopped sending its screen.")
             }
             if lastSent - lastShown < Self.maximumUnshown, let frame = pending {
@@ -102,18 +143,21 @@ final class ScreenSender {
                 try ending.get()
             } else if lastSent == lastShown, repeatsLeft > 0, let frame = last {
                 await wait(atMost: Self.pause)
+                // The wait can end early, for example because sound was confirmed.
+                guard ContinuousClock.now - lastFrameSent >= Self.pause else { continue }
                 guard pending == nil, ending == nil, !Task.isCancelled else { continue }
                 repeatsLeft -= 1
                 try await send(frame, with: encoder)
             } else {
-                await wait(atMost: lastSent == lastShown ? nil : patience - (ContinuousClock.now - lastAnswer))
+                await wait(atMost: isConfirmed ? nil : patience - (ContinuousClock.now - lastAnswer))
             }
         }
     }
 
     private func send(_ frame: ScreenFrame, with encoder: ScreenEncoder) async throws {
         guard let encoded = try await encoder.encode(frame.picture) else { return }
-        if lastSent == lastShown { lastAnswer = .now }
+        willSend()
+        lastFrameSent = .now
         lastSent += 1
         let packet = VideoPacket(
             number: lastSent, isKeyframe: encoded.isKeyframe, pointer: frame.pointer,

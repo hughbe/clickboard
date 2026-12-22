@@ -26,10 +26,11 @@ public protocol HostController: AnyObject {
     ///
     /// - Throws: An error whose description is shown to the user on the phone.
     func setClipboard(_ item: ClipboardItem) throws
-    /// Starts capturing a display, or the main one if `display` is `nil` or no longer connected.
+    /// Starts capturing a display, or the main one if `display` is `nil` or no longer connected, and what
+    /// the computer plays if `withSound` is `true`.
     ///
     /// - Throws: An error whose description is shown to the user on the phone.
-    func captureScreen(_ display: UInt32?) async throws -> ScreenCapture
+    func captureScreen(_ display: UInt32?, withSound: Bool) async throws -> ScreenCapture
     /// The folder to save files from phones in.
     var filesFolder: URL { get }
     /// A stream that yields whenever ``status()`` may have changed.
@@ -66,7 +67,17 @@ public final class RemoteServer {
     /// The paired phones that are connected now.
     public private(set) var clients: [Client] = []
     /// The paired phones that are showing this Mac's screen now.
-    public private(set) var screenViewers: [Client] = []
+    public private(set) var screenViewers: [ScreenViewer] = []
+
+    /// A phone that shows this computer's screen.
+    public struct ScreenViewer: Identifiable, Sendable {
+        /// The connection for the video, which isn't the remote's.
+        public let id: Connection.ID
+        public let name: String
+        let deviceID: TrustedDevice.ID
+        /// Whether the phone also gets what this computer plays.
+        public fileprivate(set) var hasSound: Bool
+    }
 
     private let identity: DeviceIdentity
     private let host: any HostController
@@ -348,15 +359,19 @@ public final class RemoteServer {
         }
         for try await message in connection.messages {
             switch try? message.decode(RemoteCommand.self) {
-            case .showScreen(let display):
-                if !screenViewers.contains(where: { $0.id == connection.id }) {
-                    screenViewers.append(Client(id: connection.id, name: device.name, deviceID: device.id))
+            case .showScreen(let display, let withSound):
+                if let index = screenViewers.firstIndex(where: { $0.id == connection.id }) {
+                    screenViewers[index].hasSound = withSound
+                } else {
+                    screenViewers.append(ScreenViewer(id: connection.id, name: device.name, deviceID: device.id, hasSound: withSound))
                 }
-                sender.start { [host] in try await host.captureScreen(display) } onEnd: {
+                sender.start { [host] in try await host.captureScreen(display, withSound: withSound) } onEnd: {
                     self.screenViewers.removeAll { $0.id == connection.id }
                 }
             case .screenShown(let frame):
                 sender.phoneShowed(frame)
+            case .soundReceived(let packet):
+                sender.phoneReceivedSound(packet)
             default:
                 continue
             }

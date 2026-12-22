@@ -69,11 +69,14 @@ public enum RemoteCommand: Codable, Sendable, Hashable {
     case openLink(url: URL, id: Int)
     /// Asks for live video of a display, or of the main one if `display` is `nil`. The Mac answers with
     /// ``ServerMessage/screen(displays:showing:)`` and then sends a ``VideoPacket`` for each frame, or
-    /// answers with ``ServerMessage/screenFailed(message:)``. A new command replaces the last one.
-    case showScreen(display: UInt32? = nil)
+    /// answers with ``ServerMessage/screenFailed(message:)``. A new command replaces the last one. With
+    /// sound, the Mac also sends a ``SoundPacket`` for each piece of what it plays.
+    case showScreen(display: UInt32? = nil, withSound: Bool = false)
     /// Says that the phone has shown a frame, or an earlier one if they arrived together. The Mac waits
     /// for these, so that frames don't queue up on a slow network.
     case screenShown(frame: UInt32)
+    /// Says that the phone has received a piece of sound, and all the earlier ones.
+    case soundReceived(packet: UInt32)
 
     enum KeyCodingKeys: String, CodingKey {
         case _0 = "key"

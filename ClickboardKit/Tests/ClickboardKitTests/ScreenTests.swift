@@ -59,11 +59,14 @@ final class PretendDisplay {
     static let size = (width: 640, height: 400)
     let frames: AsyncThrowingStream<ScreenFrame, any Error>
     let continuation: AsyncThrowingStream<ScreenFrame, any Error>.Continuation
+    let sound: AsyncStream<Data>
+    let soundContinuation: AsyncStream<Data>.Continuation
     private let ended = Mutex(false)
     var isCapturing: Bool { !ended.withLock { $0 } }
 
     init() {
         (frames, continuation) = AsyncThrowingStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+        (sound, soundContinuation) = AsyncStream.makeStream()
         continuation.onTermination = { [weak self] _ in self?.ended.withLock { $0 = true } }
     }
 
