@@ -7,6 +7,7 @@ import WidgetKit
 struct ClickboardControls: WidgetBundle {
     var body: some Widget {
         RunButtonControl()
+        PresentationLiveActivity()
     }
 }
 

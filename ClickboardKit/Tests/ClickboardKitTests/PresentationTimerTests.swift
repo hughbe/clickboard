@@ -29,6 +29,21 @@ struct PresentationTimerTests {
         #expect(timer.isReset && timer.text(at: after(5000)) == "0:00")
     }
 
+    @Test("A clock that only knows a date shows the same time")
+    func clockDate() {
+        for limit in [nil, 1200.0] {
+            var timer = PresentationTimer(limit: limit)
+            #expect(timer.clockDate == nil)
+            timer.start(at: start)
+            timer.pause(at: after(100))
+            #expect(timer.clockDate == nil)
+            timer.start(at: after(500))
+            let now = after(560)
+            let shown = timer.clockDate.map { abs($0.timeIntervalSince(now)) }
+            #expect(shown == timer.remaining(at: now) ?? timer.elapsed(at: now))
+        }
+    }
+
     @Test("With a limit it shows the time left, and then the time over")
     func countingDown() {
         var timer = PresentationTimer(limit: 1200)

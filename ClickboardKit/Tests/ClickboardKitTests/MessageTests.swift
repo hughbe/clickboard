@@ -12,6 +12,9 @@ struct MessageTests {
     @Test("Messages encode as readable JSON")
     func readableJSON() throws {
         #expect(try json(RemoteCommand.moveBy(dx: 4, dy: -2)) == #"{"moveBy":{"dx":4,"dy":-2}}"#)
+        #expect(try json(RemoteCommand.moveTo(display: 1, x: 0.5, y: 0.25)) == #"{"moveTo":{"display":1,"x":0.5,"y":0.25}}"#)
+        let file = OfferedFile(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, name: "a.txt", size: 3)
+        #expect(try json(ServerMessage.fileOffered(file)) == #"{"fileOffered":{"file":{"id":"00000000-0000-0000-0000-000000000001","name":"a.txt","size":3}}}"#)
         #expect(try json(RemoteCommand.key(.character("c"), modifiers: [.command])) == #"{"key":{"key":{"character":{"character":"c"}},"modifiers":["command"]}}"#)
         #expect(try json(ServerMessage.commandFailed(message: "No")) == #"{"commandFailed":{"message":"No"}}"#)
     }

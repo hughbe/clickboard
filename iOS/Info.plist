@@ -13,6 +13,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_clickboard._tcp</string>
@@ -21,5 +23,9 @@
 	<string>Clickboard finds and controls your Mac over your local network.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Clickboard moves the Mac’s pointer when you turn your iPhone.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>UIFileSharingEnabled</key>
+	<true/>
 </dict>
 </plist>

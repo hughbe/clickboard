@@ -50,9 +50,6 @@ public struct SavedAddress: Codable, Sendable, Hashable {
 /// the task is done.
 @MainActor
 public final class MacTask {
-    /// The size of the pieces that a file is sent in. It must fit in ``Clickboard/maximumMessageSize``.
-    private static let pieceSize = 1 << 20
-
     private let connection: Connection
     private let macName: String
     private var lastID = 0
@@ -62,6 +59,17 @@ public final class MacTask {
     /// Why there won't be any more answers.
     private var ending: MacTaskError?
     private var waiter: CheckedContinuation<Void, Never>?
+    /// The file that is arriving.
+    private var incoming: Incoming?
+    /// When a piece of a file last arrived.
+    private var lastPiece: ContinuousClock.Instant?
+
+    private struct Incoming {
+        let receiver: FileReceiver
+        let progress: @MainActor (Double) -> Void
+        /// Why the file can't be saved. The rest of its bytes are ignored.
+        var failure: MacTaskError?
+    }
 
     private init(_ connection: Connection, macName: String) {
         self.connection = connection
@@ -70,6 +78,10 @@ public final class MacTask {
             do {
                 while let message = try await connection.receive() {
                     guard let self else { return }
+                    if message.contentType == .data {
+                        await receive(message.content)
+                        continue
+                    }
                     switch try? message.decode(ServerMessage.self) {
                     case .finished(let id, let failure), .fileReceived(let id, let failure):
                         answers.updateValue(failure, forKey: id)
@@ -224,35 +236,47 @@ public final class MacTask {
     ///   - progress: Called with how much of the file has been sent, from 0 to 1.
     /// - Throws: ``MacTaskError`` with a message for the user, or `CancellationError`.
     public func send(fileAt url: URL, progress: (Double) -> Void = { _ in }) async throws {
-        let file: FileHandle, size: Int
-        do {
-            file = try FileHandle(forReadingFrom: url)
-            size = Int(try file.seekToEnd())
-            try file.seek(toOffset: 0)
-        } catch {
-            throw MacTaskError("Clickboard can’t read “\(url.lastPathComponent)”.")
-        }
-        defer { try? file.close() }
-
+        let file = try FileSource(url)
         let id = nextID()
-        try await send(.clickboard(RemoteCommand.startFile(name: url.lastPathComponent, size: size, id: id)))
-        var sent = 0
+        try await send(.clickboard(RemoteCommand.startFile(name: file.name, size: file.size, id: id)))
         // The Mac answers early if it can't save the file.
-        while sent < size, answers[id] == nil {
+        while answers[id] == nil, let piece = try await file.next() {
             try Task.checkCancellation()
-            guard let piece = try? await Self.read(min(Self.pieceSize, size - sent), from: file), !piece.isEmpty else {
-                throw MacTaskError("Clickboard can’t read “\(url.lastPathComponent)”.")
-            }
             try await send(.data(piece))
-            sent += piece.count
-            progress(Double(sent) / Double(size))
+            progress(await file.progress)
         }
-        try await answer(to: id, within: .seconds(60), late: "\(macName) didn’t say whether it saved “\(url.lastPathComponent)”.")
+        try await answer(to: id, within: .seconds(60), late: "\(macName) didn’t say whether it saved “\(file.name)”.")
     }
 
-    @concurrent
-    private static func read(_ count: Int, from file: FileHandle) async throws -> Data? {
-        try file.read(upToCount: count)
+    /// Gets a file that the Mac has offered, and saves it in a folder.
+    ///
+    /// - Parameter progress: Called with how much of the file has arrived, from 0 to 1.
+    /// - Returns: Where the file is. Its name has a number if the name was taken.
+    /// - Throws: ``MacTaskError`` with a message for the user, or `CancellationError`.
+    public func receive(
+        _ file: OfferedFile, into folder: URL, progress: @escaping @MainActor (Double) -> Void = { _ in }
+    ) async throws -> URL {
+        do {
+            let receiver = try FileReceiver(name: file.name, size: file.size, on: .phone)
+            incoming = Incoming(receiver: receiver, progress: progress)
+            defer { incoming = nil }
+            do {
+                let id = nextID()
+                try await send(.clickboard(RemoteCommand.getFile(file: file.id, id: id)))
+                try await answer(to: id, within: .seconds(30), late: "\(macName) stopped sending “\(file.name)”.")
+                if let failure = incoming?.failure { throw failure }
+                guard await receiver.isComplete else { throw MacTaskError("Only part of “\(file.name)” arrived.") }
+                let url = try await receiver.save(in: folder)
+                try? await send(.clickboard(RemoteCommand.fileSaved(file: file.id, failure: nil)))
+                return url
+            } catch {
+                await receiver.discard()
+                throw error
+            }
+        } catch let error as MacTaskError {
+            try? await send(.clickboard(RemoteCommand.fileSaved(file: file.id, failure: error.localizedDescription)))
+            throw error
+        }
     }
 
     private func nextID() -> Int {
@@ -273,10 +297,30 @@ public final class MacTask {
 
     private var lost: MacTaskError { MacTaskError("The connection to \(macName) was lost.") }
 
+    /// Saves a piece of a file. The next message waits for this, so that a fast network can't fill the memory.
+    private func receive(_ piece: Data) async {
+        guard let incoming, incoming.failure == nil else { return }
+        lastPiece = .now
+        do {
+            try await incoming.receiver.append(piece)
+            incoming.progress(await incoming.receiver.progress)
+        } catch {
+            self.incoming?.failure = error as? MacTaskError ?? MacTaskError(error.localizedDescription)
+        }
+    }
+
     /// Waits for the Mac's answer, and throws if the command failed.
+    ///
+    /// - Parameter timeout: How long to wait after the command, or after the last piece of a file.
     private func answer(to id: Int, within timeout: Duration, late: String) async throws {
+        lastPiece = nil
+        let start = ContinuousClock.now
         let alarm = Task {
-            guard (try? await Task.sleep(for: timeout)) != nil else { return }
+            while true {
+                let deadline = (lastPiece ?? start) + timeout
+                if deadline <= .now { break }
+                guard (try? await Task.sleep(until: deadline)) != nil else { return }
+            }
             answers.updateValue(late, forKey: id)
             wake()
         }

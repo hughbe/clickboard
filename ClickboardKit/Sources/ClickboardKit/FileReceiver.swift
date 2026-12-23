@@ -1,8 +1,18 @@
 import Communicate
 import Foundation
 
-/// Writes a file from a phone to a temporary folder, and moves it to its place once all of it has arrived.
-actor FileReceiver {
+/// Writes a file from the other device to a temporary folder, and moves it to its place once all of it has
+/// arrived.
+package actor FileReceiver {
+    /// The device that saves the file. Only the words in the messages differ.
+    package enum Saver: Sendable {
+        case mac, phone
+
+        fileprivate var subject: String { self == .mac ? "The Mac" : "This device" }
+        fileprivate var place: String { self == .mac ? "the Mac" : "this device" }
+    }
+
+    private let saver: Saver
     private let name: String
     private let size: Int
     private let folder: URL
@@ -10,21 +20,22 @@ actor FileReceiver {
     private var received = 0
 
     /// - Parameters:
-    ///   - name: The name that the phone gave. It can be any text.
+    ///   - name: The name that the other device gave. It can be any text.
     ///   - size: How many bytes will follow.
-    /// - Throws: An error whose description is shown to the user on the phone.
-    init(name: String, size: Int) throws {
+    /// - Throws: ``MacTaskError`` with a message for the user on the phone.
+    package init(name: String, size: Int, on saver: Saver) throws {
+        self.saver = saver
         // Leaves out folders and characters that file names can't have. A name that starts with a dot
         // would hide the file.
         let safeName = Message.data(Data(), name: name).fileName.map { String($0.drop { $0 == "." }) } ?? ""
         self.name = safeName.isEmpty ? "File" : safeName
         self.size = size
-        guard size >= 0 else { throw HostError("The Mac can’t save “\(self.name)”.") }
+        guard size >= 0 else { throw MacTaskError("\(saver.subject) can’t save “\(self.name)”.") }
         folder = .temporaryDirectory.appending(path: "Clickboard-\(UUID().uuidString)", directoryHint: .isDirectory)
         let space = try? URL.temporaryDirectory
             .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
         if let space, space < Int64(size) {
-            throw HostError("There isn’t enough space on the Mac for “\(self.name)”.")
+            throw MacTaskError("There isn’t enough space on \(saver.place) for “\(self.name)”.")
         }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -33,29 +44,33 @@ actor FileReceiver {
             file = try FileHandle(forWritingTo: url)
         } catch {
             try? FileManager.default.removeItem(at: folder)
-            throw HostError("The Mac can’t save “\(self.name)”. \(error.localizedDescription)")
+            throw MacTaskError("\(saver.subject) can’t save “\(self.name)”. \(error.localizedDescription)")
         }
     }
 
-    var isComplete: Bool { received == size }
+    package var isComplete: Bool { received == size }
 
-    func append(_ piece: Data) throws {
+    /// How much of the file has arrived, from 0 to 1.
+    package var progress: Double { size == 0 ? 1 : Double(received) / Double(size) }
+
+    package func append(_ piece: Data) throws {
         received += piece.count
-        guard received <= size else { throw HostError("The device sent more of “\(name)” than it announced.") }
+        guard received <= size else { throw MacTaskError("The other device sent more of “\(name)” than it announced.") }
         do {
             try file.write(contentsOf: piece)
         } catch {
-            throw HostError("The Mac can’t save “\(name)”. \(error.localizedDescription)")
+            throw MacTaskError("\(saver.subject) can’t save “\(name)”. \(error.localizedDescription)")
         }
     }
 
     /// Moves the complete file to `destination`, with a number after its name if that is taken.
     @discardableResult
-    func save(in destination: URL) throws -> URL {
+    package func save(in destination: URL) throws -> URL {
         defer { discard() }
         let source = folder.appending(path: name)
         do {
             try file.close()
+            #if os(macOS)
             // macOS checks a file with this mark before it opens it for the first time, like a download.
             var quarantined = source
             var values = URLResourceValues()
@@ -64,6 +79,7 @@ actor FileReceiver {
                 kLSQuarantineTypeKey as String: kLSQuarantineTypeOtherDownload as String,
             ]
             try quarantined.setResourceValues(values)
+            #endif
 
             let base = (name as NSString).deletingPathExtension, type = (name as NSString).pathExtension
             for number in 1... {
@@ -79,12 +95,14 @@ actor FileReceiver {
             }
             throw CocoaError(.fileWriteFileExists)
         } catch {
-            throw HostError("The Mac couldn’t save “\(name)” in \(destination.lastPathComponent). \(error.localizedDescription)")
+            throw MacTaskError(saver == .mac
+                ? "The Mac couldn’t save “\(name)” in \(destination.lastPathComponent). \(error.localizedDescription)"
+                : "This device couldn’t save “\(name)”. \(error.localizedDescription)")
         }
     }
 
     /// Deletes what has arrived.
-    func discard() {
+    package func discard() {
         try? file.close()
         try? FileManager.default.removeItem(at: folder)
     }

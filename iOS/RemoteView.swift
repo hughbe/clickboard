@@ -73,7 +73,12 @@ struct RemoteView: View {
                 .disabled(!client.isConnected)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background { background.view }
-                .safeAreaInset(edge: .top) { ConnectionBanner() }
+                .safeAreaInset(edge: .top) {
+                    VStack(spacing: 8) {
+                        ConnectionBanner()
+                        ReceivedFilesCard()
+                    }
+                }
                 .navigationTitle(client.state.name ?? "")
                 .navigationSubtitle(client.macDetails?.glance ?? "")
                 .navigationBarTitleDisplayMode(.inline)

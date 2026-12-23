@@ -69,7 +69,7 @@ extension RemoteCommand {
             .moveBy(dx: dx1 + dx2, dy: dy1 + dy2)
         case let (.scroll(dx1, dy1), .scroll(dx2, dy2)):
             .scroll(dx: dx1 + dx2, dy: dy1 + dy2)
-        case (.setVolume, .setVolume), (.soundReceived, .soundReceived):
+        case (.setVolume, .setVolume), (.soundReceived, .soundReceived), (.moveTo, .moveTo):
             next
         default:
             nil
