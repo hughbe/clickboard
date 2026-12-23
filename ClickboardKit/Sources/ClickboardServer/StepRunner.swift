@@ -14,6 +14,8 @@ struct StepRunner {
     var settlingTime = Duration.milliseconds(400)
     /// The time between two steps, so that an app can react to the first.
     var gap = Duration.milliseconds(100)
+    /// How long to wait for an app that has just opened to show a window.
+    var windowTimeout = Duration.seconds(5)
 
     /// Carries out the steps, and returns after the last one.
     ///
@@ -45,6 +47,9 @@ struct StepRunner {
                 if let command = step.command { try await host.perform(command) }
                 // A shortcut can switch to another app on purpose.
                 if case .shortcut = step { target = nil }
+            case .window(let action):
+                try checkKeyboard(for: target)
+                try await move(action, for: target)
             case .wait(let seconds):
                 let range = CustomButton.Step.waitingTimes
                 try await Task.sleep(for: .seconds(min(max(seconds, range.lowerBound), range.upperBound)))
@@ -63,10 +68,24 @@ struct StepRunner {
         try await Task.sleep(for: settlingTime)
     }
 
+    /// Moves the front window. If the app was opened by an earlier step, waits until it has one.
+    private func move(_ action: WindowAction, for target: InstalledApp?) async throws {
+        let deadline = ContinuousClock.now + windowTimeout
+        while true {
+            do {
+                return try await host.perform(.window(action: action))
+            } catch let error as NoWindowError {
+                guard target != nil, ContinuousClock.now < deadline else { throw error }
+            }
+            try await Task.sleep(for: .milliseconds(100))
+            try checkKeyboard(for: target)
+        }
+    }
+
     private func checkKeyboard(for target: InstalledApp?) throws {
         let status = host.status()
         guard status.canControlInput else {
-            throw HostError("Clickboard needs permission to control the Mac before it can press keys. Click its icon in the Mac’s menu bar to set it up.")
+            throw HostError("Clickboard needs permission to control the Mac before it can press keys or move windows. Click its icon in the Mac’s menu bar to set it up.")
         }
         if let target, status.frontApp?.bundleID != target.bundleID {
             throw HostError("\(target.name) was no longer in front, so the Mac skipped the remaining steps.")

@@ -50,6 +50,11 @@ public struct HostError: LocalizedError, Sendable {
     }
 }
 
+/// The app in front has no window to move.
+struct NoWindowError: LocalizedError {
+    var errorDescription: String? { "The app in front on the Mac has no window to move." }
+}
+
 /// Publishes the Clickboard service, pairs phones and passes their commands to a
 /// ``HostController``.
 @Observable

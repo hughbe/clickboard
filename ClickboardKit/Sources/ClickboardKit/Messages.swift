@@ -47,6 +47,8 @@ public enum RemoteCommand: Codable, Sendable, Hashable {
     case quitApp(processID: Int32)
     /// Opens an installed app, or brings it to the front if it is running.
     case openApp(bundleID: String)
+    /// Moves or resizes the front window.
+    case window(action: WindowAction)
     /// Carries out the steps of a button in order. The Mac answers with
     /// ``ServerMessage/finished(id:failure:)`` and the same number, and stops early if the phone
     /// disconnects. Nothing happens if `onlyIn` names an app that isn't in front.

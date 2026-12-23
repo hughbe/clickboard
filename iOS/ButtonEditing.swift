@@ -184,6 +184,7 @@ private struct StepDraft: Identifiable, Hashable {
         case shortcut = "Press Shortcut"
         case app = "Open App"
         case text = "Type Text"
+        case window = "Move Window"
         case wait = "Wait"
 
         var id: Self { self }
@@ -193,6 +194,7 @@ private struct StepDraft: Identifiable, Hashable {
             case .shortcut: "command"
             case .app: "macwindow"
             case .text: "character.cursor.ibeam"
+            case .window: "rectangle.lefthalf.filled"
             case .wait: "clock"
             }
         }
@@ -205,6 +207,7 @@ private struct StepDraft: Identifiable, Hashable {
     var app: InstalledApp?
     var text = ""
     var pressesReturn = false
+    var windowAction = WindowAction.leftHalf
     var seconds = 1.0
 
     init(kind: Kind) {
@@ -224,6 +227,9 @@ private struct StepDraft: Identifiable, Hashable {
             kind = .text
             self.text = text
             self.pressesReturn = pressesReturn
+        case .window(let action):
+            kind = .window
+            windowAction = action
         case .wait(let seconds):
             kind = .wait
             self.seconds = seconds
@@ -235,6 +241,7 @@ private struct StepDraft: Identifiable, Hashable {
         case .shortcut: .shortcut(key: key, modifiers: modifiers)
         case .app: .openApp(bundleID: app?.bundleID ?? "", name: app?.name ?? "")
         case .text: .type(text: text, pressesReturn: pressesReturn)
+        case .window: .window(action: windowAction)
         case .wait: .wait(seconds: seconds)
         }
     }
@@ -429,7 +436,7 @@ private struct StepForm: View {
                 switch draft.kind {
                 case .text: StepRows.passwordWarning
                 case .wait: Text("Add this if an app isn’t ready for the next step in time.")
-                case .shortcut, .app: EmptyView()
+                case .shortcut, .app, .window: EmptyView()
                 }
             }
         }
@@ -456,6 +463,7 @@ private struct StepRows: View {
         case .shortcut: shortcutRows
         case .app: appRow
         case .text: textRows
+        case .window: windowRow
         case .wait: waitRow
         }
     }
@@ -505,6 +513,14 @@ private struct StepRows: View {
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
         Toggle("Press Return at the End", isOn: $draft.pressesReturn)
+    }
+
+    private var windowRow: some View {
+        Picker("Position", selection: $draft.windowAction) {
+            ForEach(WindowAction.allCases) { action in
+                Text(action.title).tag(action)
+            }
+        }
     }
 
     private var waitRow: some View {

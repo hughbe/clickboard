@@ -56,6 +56,20 @@ struct StepRunnerTests {
         #expect(host.commands.count == 1)
     }
 
+    @Test("A window is moved once the app that was opened has one")
+    func waitsForWindow() async throws {
+        host.onOpen = { host.bringToFront($0) }
+        host.missingWindows = 3
+        try await runner().run([notes, .window(action: .leftHalf), newNote])
+        #expect(host.commands == [quickNote[0], .window(action: .leftHalf), quickNote[1]])
+
+        // Without an app to wait for, there is no reason to think that a window will appear.
+        host.commands = []
+        host.missingWindows = 1
+        await #expect(throws: NoWindowError.self) { try await runner().run([.window(action: .fill)]) }
+        #expect(host.commands.isEmpty)
+    }
+
     @Test("Nothing is typed into another app that the user switches to")
     func userSwitches() async {
         host.onOpen = { host.bringToFront($0) }

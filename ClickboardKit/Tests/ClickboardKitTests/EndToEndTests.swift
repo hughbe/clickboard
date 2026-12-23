@@ -13,6 +13,8 @@ final class RecordingHost: HostController {
     var iconRequests: [Int32] = []
     /// Called when a command opens an app.
     var onOpen: ((String) -> Void)?
+    /// How many times moving a window fails because the app has none yet.
+    var missingWindows = 0
     private var listeners: [AsyncStream<Void>.Continuation] = []
 
     func changeStatus(_ change: (inout ServerStatus) -> Void) {
@@ -26,6 +28,10 @@ final class RecordingHost: HostController {
         }
         if case .openApp("slow") = command {
             try await Task.sleep(for: .seconds(2))
+        }
+        if case .window = command, missingWindows > 0 {
+            missingWindows -= 1
+            throw NoWindowError()
         }
         commands.append(command)
         if case .openApp(let bundleID) = command { onOpen?(bundleID) }
