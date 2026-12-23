@@ -13,12 +13,13 @@ struct ButtonsPage: View {
         ScrollView {
             VStack(spacing: 24) {
                 MediaControls()
+                WindowControls()
 
                 if buttons.all.isEmpty {
                     ContentUnavailableView {
                         Label("Your Buttons", systemImage: "command.square")
                     } description: {
-                        Text("Make buttons that press a shortcut, open an app or type text on your Mac, or do several of these in order.")
+                        Text("Make buttons that press a shortcut, open an app, move a window or type text on your Mac, or do several of these in order.")
                     } actions: {
                         AddButtonMenu { editor = .new($0) }
                             .buttonStyle(.glassProminent)

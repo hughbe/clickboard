@@ -17,8 +17,10 @@ Clickboard turns an iPhone or iPad into a trackpad, keyboard and remote control 
   in the Mac's Downloads folder.
 - **Share to your Mac**: choose Clickboard in the share sheet of another iPhone app. Photos, videos and
   files are saved in the Mac's Downloads folder, and web links open in the Mac's browser.
-- **Your own buttons**: on the Buttons page, make buttons that press a shortcut, open an app or type
-  some text. Choose each button's name, icon, color and place on the page. A button can show always,
+- **Windows**: on the Buttons page, move the front window to half of the screen, fill the screen with
+  it, center it, move it to the next display, or put it back where it was.
+- **Your own buttons**: on the Buttons page, make buttons that press a shortcut, open an app, move a
+  window or type some text. Choose each button's name, icon, color and place on the page. A button can show always,
   or only while one app is in front on the Mac. It can also do several things in order, such as open
   Notes and then press ⌘N. You can back up your buttons to a file and restore them on another iPhone.
 - **Quick access**: run one of your buttons without opening the app, from Control Center, the Lock

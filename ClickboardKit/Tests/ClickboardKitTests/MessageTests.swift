@@ -22,11 +22,11 @@ struct MessageTests {
             .moveBy(dx: 1.5, dy: -3), .mouse(button: .right, action: .click), .scroll(dx: 0, dy: 12),
             .type(text: "Héllo 👋\n"), .key(.function(5), modifiers: [.shift, .option]), .key(.escape),
             .media(.playPause), .setVolume(0.25), .activateApp(processID: 42), .hideApp(processID: 1),
-            .quitApp(processID: 7), .openApp(bundleID: "com.apple.Safari"), .power(.sleep),
+            .quitApp(processID: 7), .window(action: .leftHalf), .openApp(bundleID: "com.apple.Safari"), .power(.sleep),
             .setClipboard(item: ClipboardItem(.text("Hi")), id: 1), .getClipboard(id: 2),
             .run(steps: [
                 .openApp(bundleID: "a", name: "A"), .wait(seconds: 0.5), .shortcut(key: .tab, modifiers: [.shift]),
-                .type(text: "Hi", pressesReturn: true),
+                .type(text: "Hi", pressesReturn: true), .window(action: .nextDisplay),
             ], id: 3), .stop(id: 3),
             .begin(purpose: .task), .run(steps: [], onlyIn: InstalledApp(bundleID: "a", name: "A"), id: 4),
             .startFile(name: "a.txt", size: 12, id: 5),

@@ -126,8 +126,13 @@ final class WakeTests {
 
     private func startServer(port: UInt16? = nil, identity: DeviceIdentity? = nil, phones: TrustedDevices? = nil) async throws -> RemoteServer {
         let server = RemoteServer(name: "Test Mac", identity: identity ?? mac, host: host, trustedDevices: phones ?? trustedPhones, port: port, advertise: false)
-        server.start()
-        await eventually { server.listeningPort != nil }
+        await eventually {
+            // The system may not have released the port of the server that just stopped. This does nothing
+            // while the server is starting or running.
+            server.start()
+            return server.listeningPort != nil
+        }
+        #expect(server.listeningPort != nil, "The server's state is \(String(describing: server.listenerState)).")
         return server
     }
 

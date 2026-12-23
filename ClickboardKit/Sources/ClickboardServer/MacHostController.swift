@@ -24,6 +24,7 @@ public final class MacHostController: HostController {
     @ObservationIgnored private let input = InputSynthesizer()
     @ObservationIgnored private let audio = AudioOutput()
     @ObservationIgnored private let pasteboard = MacClipboard()
+    @ObservationIgnored private let windows = WindowArranger()
     @ObservationIgnored private var listeners: [UUID: AsyncStream<Void>.Continuation] = [:]
     @ObservationIgnored private var iconCache: [Int32: Data] = [:]
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
@@ -157,6 +158,10 @@ public final class MacHostController: HostController {
             while !app.isFinishedLaunching, !app.isTerminated, ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(50))
             }
+        case .window(let action):
+            guard canControlInput else { throw HostError("Clickboard needs permission to control the Mac before it can move windows. Click its icon in the Mac’s menu bar to set it up.") }
+            guard let app = NSWorkspace.shared.frontmostApplication else { throw NoWindowError() }
+            try windows.perform(action, inProcess: app.processIdentifier)
         case .openLink(let url, _):
             _ = try await NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration())
         case .power(let action):

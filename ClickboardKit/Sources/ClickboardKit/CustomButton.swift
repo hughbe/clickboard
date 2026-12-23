@@ -9,6 +9,8 @@ public struct CustomButton: Codable, Sendable, Hashable, Identifiable {
         /// user.
         case openApp(bundleID: String, name: String)
         case type(text: String, pressesReturn: Bool)
+        /// Moves or resizes the front window.
+        case window(action: WindowAction)
         /// Does nothing for a while, for an app that isn't ready for the next step at once.
         case wait(seconds: Double)
 
@@ -115,6 +117,7 @@ public struct CustomButton: Codable, Sendable, Hashable, Identifiable {
         "mic.slash", "mic", "video", "video.slash", "phone.down", "speaker.slash",
         "camera", "camera.viewfinder", "photo", "music.note", "film", "gamecontroller",
         "globe", "envelope", "message", "calendar", "doc", "folder",
+        "rectangle.lefthalf.filled", "rectangle.righthalf.filled", "rectangle.tophalf.filled", "rectangle.bottomhalf.filled", "rectangle.inset.filled", "display.2",
         "keyboard", "terminal", "hammer", "paintbrush", "pencil", "scissors",
         "magnifyingglass", "rectangle.3.group", "arrow.up.left.and.arrow.down.right", "arrow.uturn.backward", "arrow.clockwise", "lock",
     ]
@@ -127,6 +130,7 @@ extension CustomButton.Step {
         case .shortcut(let key, let modifiers): .key(key, modifiers: modifiers)
         case .openApp(let bundleID, _): .openApp(bundleID: bundleID)
         case .type(let text, let pressesReturn): .type(text: pressesReturn ? text + "\n" : text)
+        case .window(let action): .window(action: action)
         case .wait: nil
         }
     }
@@ -134,7 +138,7 @@ extension CustomButton.Step {
     /// Whether the user has chosen everything that the step needs.
     public var isComplete: Bool {
         switch self {
-        case .shortcut, .wait: true
+        case .shortcut, .window, .wait: true
         case .openApp(let bundleID, _): !bundleID.isEmpty
         case .type(let text, _): !text.isEmpty
         }
@@ -146,6 +150,7 @@ extension CustomButton.Step {
         case .shortcut(let key, let modifiers): modifiers.sorted().map(\.symbol).joined() + key.title
         case .openApp(_, let name): "Opens \(name)"
         case .type(let text, _): "Types “\(text.prefix(40))”"
+        case .window(let action): action.summary
         case .wait(let seconds): "Waits \(seconds.formatted()) \(seconds == 1 ? "second" : "seconds")"
         }
     }
