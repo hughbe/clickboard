@@ -27,7 +27,7 @@ struct AirMousePage: View {
                 switch mode {
                 case .point:
                     PointingPad()
-                    Text("Hold the pad and turn your iPhone to move the pointer. Let go to stop, so you can reposition your hand.")
+                    Text("Hold here and turn your iPhone.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

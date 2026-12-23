@@ -23,6 +23,8 @@ public enum Clickboard {
 public enum RemoteCommand: Codable, Sendable, Hashable {
     /// Says what the connection is for. This is the first command on every connection.
     case begin(purpose: ConnectionPurpose)
+    /// Tells the Mac about the iPhone. Sent when the Mac welcomes the iPhone, and whenever it changes.
+    case device(details: DeviceDetails)
     /// Moves the pointer by a number of points. Positive values move right and down.
     case moveBy(dx: Double, dy: Double)
     /// Presses, releases or clicks a mouse button where the pointer is.
@@ -117,6 +119,9 @@ public enum ServerMessage: Codable, Sendable, Hashable {
     /// The Mac's volume and running apps. Sent after ``welcome(installedApps:wake:)`` and whenever
     /// they change.
     case status(ServerStatus)
+    /// The Mac's model, system, battery and free space. Sent after
+    /// ``welcome(installedApps:wake:)`` and whenever they change.
+    case device(details: DeviceDetails)
     /// The icons of running apps. Each icon is sent once, after the first
     /// ``status(_:)`` that lists its app.
     case appIcons([AppIcon])
@@ -294,8 +299,21 @@ public enum Modifier: String, Codable, Sendable, Hashable, CaseIterable, Compara
     }
 }
 
-public enum MediaKey: String, Codable, Sendable, Hashable {
+public enum MediaKey: String, Codable, Sendable, Hashable, CaseIterable, Identifiable {
     case playPause, nextTrack, previousTrack, volumeUp, volumeDown, mute
+
+    public var id: Self { self }
+
+    public var title: String {
+        switch self {
+        case .playPause: "Play or Pause"
+        case .nextTrack: "Next Track"
+        case .previousTrack: "Previous Track"
+        case .volumeUp: "Volume Up"
+        case .volumeDown: "Volume Down"
+        case .mute: "Mute"
+        }
+    }
 }
 
 public enum PowerAction: String, Codable, Sendable, Hashable, CaseIterable, Identifiable {

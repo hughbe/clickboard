@@ -52,7 +52,7 @@ struct ConnectView: View {
                         isEnteringAddress = true
                     }
                 } footer: {
-                    Text("To connect without searching, scan the QR code in Clickboard’s menu on the Mac with the Camera app.")
+                    Text("Or scan the QR code in Clickboard’s menu on the Mac.")
                 }
 
                 if !client.trustedMacs.all.isEmpty {
@@ -68,12 +68,12 @@ struct ConnectView: View {
                     } header: {
                         Text("Paired Macs")
                     } footer: {
-                        Text("Wake also connects to the Mac. It works only if “Wake for network access” is on in the Mac’s System Settings, and not every network supports it.\n\nSwipe left on a Mac to forget it. To connect to it again, you’ll need a new pairing code.")
+                        Text("Wake needs “Wake for network access” turned on on the Mac. Swipe left to forget a Mac.")
                     }
                 }
 
                 Section("Set Up") {
-                    Text("Run the Clickboard app on your Mac. It adds an icon to the menu bar and shows up here when both devices are on the same Wi-Fi network.")
+                    Text("Open Clickboard on your Mac, on the same Wi-Fi network.")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -105,7 +105,7 @@ struct ConnectView: View {
                         browseError = nil
                     }
                 } catch {
-                    browseError = "Clickboard can’t search the network. Check that Local Network access is turned on for Clickboard in Settings > Privacy & Security."
+                    browseError = "Turn on Local Network for Clickboard in Settings > Privacy & Security."
                 }
             }
         }
@@ -157,7 +157,7 @@ struct AddressView: View {
                     TextField("Port", text: $port)
                         .keyboardType(.numberPad)
                 } footer: {
-                    Text("Clickboard’s menu on the Mac shows its address and port.")
+                    Text("These are in Clickboard’s menu on the Mac.")
                 }
             }
             .navigationTitle("Connect by Address")

@@ -58,7 +58,9 @@ struct MacTaskTests {
         let task = try await client.openTask()
         try await task.run(copy)
         #expect(host.commands == [.key(.character("c"), modifiers: [.command])])
+        #expect(task.isOpen)
         await task.close()
+        #expect(!task.isOpen)
         #expect(client.isConnected)
         #expect(server.clients.map(\.id) == [remote])
     }

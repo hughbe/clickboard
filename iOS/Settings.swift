@@ -88,6 +88,9 @@ struct SettingsView: View {
                     }
                     Toggle("Haptic Feedback", isOn: $haptics)
                 }
+                if let details = client.macDetails {
+                    MacDetailsSection(name: client.state.name ?? "Mac", details: details)
+                }
                 if let mac = client.state.mac {
                     Section {
                         Button("Forget \(mac.name)", role: .destructive) {
@@ -125,7 +128,7 @@ struct SettingsView: View {
         } header: {
             Text("Air Mouse")
         } footer: {
-            Text("How far the pointer moves when you turn your iPhone, or slide it on a table.")
+            Text("How far the pointer moves when you turn or slide your iPhone.")
         }
     }
 }

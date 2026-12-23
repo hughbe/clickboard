@@ -9,9 +9,15 @@ struct ClickboardApp: App {
     @State private var acceptedLink: ConnectionLink?
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        // A tap on the Watch also starts the app, in the background, and then nothing appears.
+        WatchRemote.shared.start()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
+                .reportsDeviceDetails()
                 .environment(client)
                 .onOpenURL { link = ConnectionLink($0) }
                 // Any web page can contain such a link, so ask before connecting. Connecting waits until the
@@ -27,6 +33,8 @@ struct ClickboardApp: App {
             _ = FailedButtons.removeAll()
             ClickboardShortcuts.buttonsDidChange()
         }
+        // The Watch controls the Mac that was connected last, and shows its name.
+        .onChange(of: client.trustedMacs.mostRecentFirst.first?.id) { WatchRemote.shared.update() }
     }
 
     private func connectToAcceptedLink() {

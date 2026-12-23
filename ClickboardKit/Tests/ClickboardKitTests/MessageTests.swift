@@ -26,11 +26,12 @@ struct MessageTests {
             .setClipboard(item: ClipboardItem(.text("Hi")), id: 1), .getClipboard(id: 2),
             .run(steps: [
                 .openApp(bundleID: "a", name: "A"), .wait(seconds: 0.5), .shortcut(key: .tab, modifiers: [.shift]),
-                .type(text: "Hi", pressesReturn: true), .window(action: .nextDisplay),
+                .type(text: "Hi", pressesReturn: true), .window(action: .nextDisplay), .media(key: .playPause),
             ], id: 3), .stop(id: 3),
             .begin(purpose: .task), .run(steps: [], onlyIn: InstalledApp(bundleID: "a", name: "A"), id: 4),
             .startFile(name: "a.txt", size: 12, id: 5),
             .openLink(url: URL(string: "https://example.com/a?b=c#d")!, id: 6),
+            .device(details: DeviceDetails(model: "iPhone 17", system: "iOS 26.0", battery: .init(percent: 5, isPluggedIn: true))),
             .begin(purpose: .screen), .showScreen(), .showScreen(display: 2, withSound: true), .screenShown(frame: 9), .soundReceived(packet: 8),
         ]
         for command in commands {
@@ -39,6 +40,7 @@ struct MessageTests {
         let replies: [ServerMessage] = [
             .welcome(installedApps: [InstalledApp(bundleID: "a", name: "A")]),
             .status(ServerStatus(volume: 0.5, isMuted: false, runningApps: [RunningApp(processID: 3, bundleID: nil, name: "X")])),
+            .device(details: DeviceDetails(model: "MacBook", system: "macOS 26.0", storage: .init(available: 1_000_000_000, total: 2_000_000_000))),
             .appIcons([AppIcon(processID: 3, png: Data([1, 2]))]),
             .commandFailed(message: "No"),
             .finished(id: 1, failure: nil), .finished(id: 2, failure: "No"),

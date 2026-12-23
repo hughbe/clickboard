@@ -68,6 +68,12 @@ final class RecordingHost: HostController {
 
     func status() -> ServerStatus { currentStatus }
 
+    var details = DeviceDetails(model: "MacBook", system: "macOS 26.0", battery: .init(percent: 60, isPluggedIn: false)) {
+        didSet { listeners.forEach { $0.yield() } }
+    }
+
+    func deviceDetails() -> DeviceDetails { details }
+
     func installedApps() -> [InstalledApp] {
         [InstalledApp(bundleID: "com.apple.Safari", name: "Safari")]
     }

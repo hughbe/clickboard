@@ -47,6 +47,10 @@ struct StepRunner {
                 if let command = step.command { try await host.perform(command) }
                 // A shortcut can switch to another app on purpose.
                 if case .shortcut = step { target = nil }
+            case .media(let key):
+                // The Mac mutes itself without pressing a key. No media key goes to the app in front.
+                if key != .mute { try checkKeyboard(for: nil) }
+                try await host.perform(.media(key))
             case .window(let action):
                 try checkKeyboard(for: target)
                 try await move(action, for: target)

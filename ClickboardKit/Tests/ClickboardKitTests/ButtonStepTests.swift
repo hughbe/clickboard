@@ -70,6 +70,16 @@ struct StepRunnerTests {
         #expect(host.commands.isEmpty)
     }
 
+    @Test("Media keys don't depend on the app in front, but need the same permission as other keys")
+    func mediaKeys() async throws {
+        try await runner().run([.media(key: .playPause)])
+        #expect(host.commands == [.media(.playPause)])
+        host.currentStatus.canControlInput = false
+        await #expect(throws: HostError.self) { try await runner().run([.media(key: .playPause)]) }
+        try await runner().run([.media(key: .mute)])
+        #expect(host.commands == [.media(.playPause), .media(.mute)])
+    }
+
     @Test("Nothing is typed into another app that the user switches to")
     func userSwitches() async {
         host.onOpen = { host.bringToFront($0) }

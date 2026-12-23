@@ -59,7 +59,7 @@ struct ClipboardView: View {
                         .accessibilityLabel("Get from Mac")
                     }
                 } footer: {
-                    Text("Paste puts what you copied on this device on \(macName)’s clipboard. Copy does the opposite.")
+                    Text("Paste sends to \(macName). Copy gets from it.")
                 }
 
                 result
@@ -91,7 +91,7 @@ struct ClipboardView: View {
                 }
             } footer: {
                 if direction == .fromMac {
-                    Text("If the Mac asks whether Clickboard Server may paste, allow it there.")
+                    Text("If the Mac asks, allow Clickboard Server to paste.")
                 }
             }
         case .copied(let item, let direction):
@@ -101,7 +101,7 @@ struct ClipboardView: View {
                 Text(direction == .toMac ? "Now on \(macName)" : "Now on this device")
             } footer: {
                 if item.isPrivate {
-                    Text("The app that copied this marked it as private. This device removes it from the clipboard after two minutes.")
+                    Text("Private. Removed from this device after two minutes.")
                 }
             }
         case .failed(let message):

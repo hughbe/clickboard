@@ -25,6 +25,7 @@ public final class MacHostController: HostController {
     @ObservationIgnored private let audio = AudioOutput()
     @ObservationIgnored private let pasteboard = MacClipboard()
     @ObservationIgnored private let windows = WindowArranger()
+    @ObservationIgnored private var details = MacDetails.current()
     @ObservationIgnored private var listeners: [UUID: AsyncStream<Void>.Continuation] = [:]
     @ObservationIgnored private var iconCache: [Int32: Data] = [:]
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
@@ -58,9 +59,11 @@ public final class MacHostController: HostController {
         })
         audio.onChange = { [weak self] in self?.statusDidChange() }
         trustCheck = Task { [weak self] in
-            while !Task.isCancelled {
+            for round in 1... {
                 try? await Task.sleep(for: .seconds(2))
-                guard let self else { return }
+                guard !Task.isCancelled, let self else { return }
+                // Every ten seconds for the battery, and every minute for the free space.
+                if round % 5 == 0, !self.listeners.isEmpty { await self.updateDetails(withStorage: round % 30 == 0) }
                 if self.needsScreenAccess, CGPreflightScreenCaptureAccess() { self.needsScreenAccess = false }
                 let trusted = AXIsProcessTrusted()
                 if trusted != self.canControlInput {
@@ -166,7 +169,7 @@ public final class MacHostController: HostController {
             _ = try await NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration())
         case .power(let action):
             try perform(action)
-        case .begin, .run, .stop, .setClipboard, .getClipboard, .startFile, .showScreen, .screenShown, .soundReceived:
+        case .begin, .device, .run, .stop, .setClipboard, .getClipboard, .startFile, .showScreen, .screenShown, .soundReceived:
             // The server handles these itself, because the phone expects an answer.
             break
         }
@@ -197,6 +200,17 @@ public final class MacHostController: HostController {
         return ServerStatus(volume: audio.volume, isMuted: audio.isMuted, runningApps: apps, canControlInput: canControlInput)
     }
 
+    public func deviceDetails() -> DeviceDetails { details }
+
+    private func updateDetails(withStorage: Bool) async {
+        var new = details
+        new.battery = MacDetails.battery()
+        if withStorage { new.storage = await MacDetails.storage() }
+        guard new != details else { return }
+        details = new
+        statusDidChange()
+    }
+
     public func installedApps() async -> [InstalledApp] {
         // Reading every app's bundle takes a few hundred milliseconds, so do it off the main actor.
         await Task.detached { Self.findInstalledApps() }.value
@@ -206,6 +220,7 @@ public final class MacHostController: HostController {
         let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
         let id = UUID()
         listeners[id] = continuation
+        Task { await updateDetails(withStorage: true) }
         continuation.onTermination = { [weak self] _ in
             Task { @MainActor in self?.listeners[id] = nil }
         }

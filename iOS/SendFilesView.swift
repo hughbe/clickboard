@@ -26,7 +26,7 @@ struct SendFilesView: View {
                     }
                     Button("Files", systemImage: "folder") { isChoosingFiles = true }
                 } footer: {
-                    Text("What you choose is saved in the Downloads folder on \(macName).")
+                    Text("Saved to Downloads on \(macName).")
                 }
                 .disabled(sender.isSending || !client.isConnected)
 
@@ -35,7 +35,7 @@ struct SendFilesView: View {
                         ForEach(sender.items) { ItemRow(item: $0) }
                     } footer: {
                         if sender.isSending {
-                            Text("Keep Clickboard open until everything has been sent. If the Mac asks whether Clickboard may use the Downloads folder, allow it there.")
+                            Text("Keep Clickboard open. If the Mac asks about the Downloads folder, allow it.")
                         }
                     }
                 }

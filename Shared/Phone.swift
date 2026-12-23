@@ -25,6 +25,12 @@ enum Phone {
     /// let it read that group too.
     static func identity() throws -> DeviceIdentity { try .stored(in: "Clickboard") }
 
+    /// Lets the key be read while this iPhone is locked, so that the user's Watch works then too.
+    static func allowKeyWhileLocked() {
+        // If this fails, the Watch still works while the iPhone is unlocked.
+        _ = try? DeviceIdentity.stored(in: "Clickboard", whileLocked: true)
+    }
+
     /// Finds a Mac and connects to it for one task.
     ///
     /// - Throws: `MacTaskError` with a message for the user, or `CancellationError`.

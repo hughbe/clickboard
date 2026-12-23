@@ -5,6 +5,7 @@ public struct CustomButton: Codable, Sendable, Hashable, Identifiable {
     /// One of the things that a button does.
     public enum Step: Codable, Sendable, Hashable {
         case shortcut(key: Key, modifiers: Set<Modifier>)
+        case media(key: MediaKey)
         /// Opens an app. The next step starts when the app is in front. The name is for showing to the
         /// user.
         case openApp(bundleID: String, name: String)
@@ -118,6 +119,7 @@ public struct CustomButton: Codable, Sendable, Hashable, Identifiable {
         "camera", "camera.viewfinder", "photo", "music.note", "film", "gamecontroller",
         "globe", "envelope", "message", "calendar", "doc", "folder",
         "rectangle.lefthalf.filled", "rectangle.righthalf.filled", "rectangle.tophalf.filled", "rectangle.bottomhalf.filled", "rectangle.inset.filled", "display.2",
+        "playpause", "forward", "backward", "speaker.wave.2", "play.rectangle", "desktopcomputer",
         "keyboard", "terminal", "hammer", "paintbrush", "pencil", "scissors",
         "magnifyingglass", "rectangle.3.group", "arrow.up.left.and.arrow.down.right", "arrow.uturn.backward", "arrow.clockwise", "lock",
     ]
@@ -128,6 +130,7 @@ extension CustomButton.Step {
     public var command: RemoteCommand? {
         switch self {
         case .shortcut(let key, let modifiers): .key(key, modifiers: modifiers)
+        case .media(let key): .media(key)
         case .openApp(let bundleID, _): .openApp(bundleID: bundleID)
         case .type(let text, let pressesReturn): .type(text: pressesReturn ? text + "\n" : text)
         case .window(let action): .window(action: action)
@@ -138,7 +141,7 @@ extension CustomButton.Step {
     /// Whether the user has chosen everything that the step needs.
     public var isComplete: Bool {
         switch self {
-        case .shortcut, .window, .wait: true
+        case .shortcut, .media, .window, .wait: true
         case .openApp(let bundleID, _): !bundleID.isEmpty
         case .type(let text, _): !text.isEmpty
         }
@@ -148,6 +151,7 @@ extension CustomButton.Step {
     public var summary: String {
         switch self {
         case .shortcut(let key, let modifiers): modifiers.sorted().map(\.symbol).joined() + key.title
+        case .media(let key): key.title
         case .openApp(_, let name): "Opens \(name)"
         case .type(let text, _): "Types “\(text.prefix(40))”"
         case .window(let action): action.summary

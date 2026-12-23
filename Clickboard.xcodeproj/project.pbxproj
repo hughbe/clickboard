@@ -45,6 +45,15 @@
 				);
 			};
 		};
+		A742C962BCEA817D205B99F9 = {
+			isa = PBXBuildFile;
+			fileRef = 482338D81D02420D6D64C57F;
+			settings = {
+				ATTRIBUTES = (
+					RemoveHeadersOnCopy,
+				);
+			};
+		};
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -62,6 +71,13 @@
 			remoteGlobalIDString = 2EC257626FBB6C69840D12D6;
 			remoteInfo = "Clickboard Share";
 		};
+		D3856BA136E11BA2D299F096 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4DC844ABCCFC0D132D087C1C;
+			proxyType = 1;
+			remoteGlobalIDString = 6B4A8F483C6833AC4D5C5758;
+			remoteInfo = "Clickboard Watch";
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -75,6 +91,17 @@
 				B8375EFA8BA6A498EE7DF321,
 			);
 			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5F31702E0DF3FC4D33D9A8CE = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				A742C962BCEA817D205B99F9,
+			);
+			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -106,6 +133,13 @@
 			explicitFileType = "wrapper.app-extension";
 			includeInIndex = 0;
 			path = "Clickboard Share.appex";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		482338D81D02420D6D64C57F = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = "Clickboard Watch.app";
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
 /* End PBXFileReference section */
@@ -193,6 +227,16 @@
 			path = Sending;
 			sourceTree = "<group>";
 		};
+		E06B4190186ADDB670D2714D = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Watch;
+			sourceTree = "<group>";
+		};
+		B9AEFEC459FB8C3BF7BB6808 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = WatchLink;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -229,6 +273,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		1FCBCD42F0653EF83FE513F8 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -239,6 +290,7 @@
 				9545A1F1C954C21D02ED1202,
 				C92C223A1212B3311762DEE5,
 				2CA33ED8DC71586A9D957F54,
+				482338D81D02420D6D64C57F,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -252,6 +304,8 @@
 				712CDF9D803DFD6DDCE09D28,
 				A662D5DF26BF0554D57C63EE,
 				508910B8FD4DFBD37359AD6A,
+				E06B4190186ADDB670D2714D,
+				B9AEFEC459FB8C3BF7BB6808,
 				8B06DF0295926EFCDCC1F9E1,
 				86024CAD1E83101D97359D73,
 			);
@@ -268,14 +322,17 @@
 				FD270E3E651F309CA3962E8D,
 				7FA3A33F1AF0967534C0CFCD,
 				DA4A70D0D81F3201E8233D24,
+				5F31702E0DF3FC4D33D9A8CE,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				F928F7FCAFBEC0522604E09B,
 				2FA7C855B8BCBFF16344A60B,
+				7336AE77D3BB8F70272AFAE3,
 			);
 			fileSystemSynchronizedGroups = (
+				B9AEFEC459FB8C3BF7BB6808,
 				1BDF605991920DB11CBDF850,
 				712CDF9D803DFD6DDCE09D28,
 				A662D5DF26BF0554D57C63EE,
@@ -363,6 +420,27 @@
 			productReference = 2CA33ED8DC71586A9D957F54;
 			productType = "com.apple.product-type.app-extension";
 		};
+		6B4A8F483C6833AC4D5C5758 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 60CC16C617C1A014961F1951;
+			buildPhases = (
+				CCA02F376633D6B915D34010,
+				1FCBCD42F0653EF83FE513F8,
+				FAC8BCBEA977B8F489D6C797,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				E06B4190186ADDB670D2714D,
+				B9AEFEC459FB8C3BF7BB6808,
+			);
+			name = "Clickboard Watch";
+			productName = "Clickboard Watch";
+			productReference = 482338D81D02420D6D64C57F;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -393,6 +471,7 @@
 				088879E29F07324ED7F54FEF,
 				E712BFAD1452A895643CBE9C,
 				2EC257626FBB6C69840D12D6,
+				6B4A8F483C6833AC4D5C5758,
 				B4BDC10B356E1B1C8EA96CFC,
 			);
 		};
@@ -421,6 +500,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		C10AFECCAB24D3DDF8722845 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FAC8BCBEA977B8F489D6C797 = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -458,6 +544,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CCA02F376633D6B915D34010 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -470,6 +563,11 @@
 			isa = PBXTargetDependency;
 			target = 2EC257626FBB6C69840D12D6;
 			targetProxy = DA522A7F29643241F78C3413;
+		};
+		7336AE77D3BB8F70272AFAE3 = {
+			isa = PBXTargetDependency;
+			target = 6B4A8F483C6833AC4D5C5758;
+			targetProxy = D3856BA136E11BA2D299F096;
 		};
 /* End PBXTargetDependency section */
 
@@ -712,6 +810,50 @@
 			};
 			name = Release;
 		};
+		AD97D0998D7B5F2A1AFCAB20 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Clickboard;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.hughbe.Clickboard;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.hughbe.Clickboard.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		2391103F775C21C8DCA882F2 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Clickboard;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.hughbe.Clickboard;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.hughbe.Clickboard.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -756,6 +898,15 @@
 			buildConfigurations = (
 				CC45862D70850E041C110D62,
 				E6A644394CCB8E9DCBCA88B1,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		60CC16C617C1A014961F1951 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AD97D0998D7B5F2A1AFCAB20,
+				2391103F775C21C8DCA882F2,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

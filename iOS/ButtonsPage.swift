@@ -19,7 +19,7 @@ struct ButtonsPage: View {
                     ContentUnavailableView {
                         Label("Your Buttons", systemImage: "command.square")
                     } description: {
-                        Text("Make buttons that press a shortcut, open an app, move a window or type text on your Mac, or do several of these in order.")
+                        Text("Press shortcuts, open apps, type text and more.")
                     } actions: {
                         AddButtonMenu { editor = .new($0) }
                             .buttonStyle(.glassProminent)
@@ -55,7 +55,7 @@ struct ButtonsPage: View {
                         .transition(.opacity)
                     }
                     if !otherApps.isEmpty {
-                        Text("More buttons show while \(otherApps.formatted(.list(type: .or))) is in front.")
+                        Text("More buttons in \(otherApps.formatted(.list(type: .or))).")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
