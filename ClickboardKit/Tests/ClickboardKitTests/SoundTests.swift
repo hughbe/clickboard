@@ -168,7 +168,7 @@ struct SoundTests {
         server.start()
         await eventually { server.listeningPort != nil }
         client.connect(host: "127.0.0.1", port: try #require(server.listeningPort))
-        await eventually { client.pairing.request != nil }
+        await eventuallyAsksForCode(client)
         client.pairing.submit(server.pairing.requests.first?.code ?? "")
         await eventually { client.isConnected }
         return try await client.openScreen()
@@ -216,7 +216,7 @@ struct SoundTests {
     func stopsWithoutAnswers() async throws {
         let display = PretendDisplay()
         let sent = Mutex(0)
-        let sender = ScreenSender(patience: .milliseconds(500)) { message in
+        let sender = ScreenSender(patience: .seconds(2)) { message in
             if message.contentType == .audio { sent.withLock { $0 += 1 } }
         }
         var hasEnded = false

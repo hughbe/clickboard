@@ -140,6 +140,9 @@ public final class RemoteServer {
         self.advertise = advertise
     }
 
+    /// How long a phone can take to show a frame of the Mac's screen before the Mac stops sending it.
+    var screenPatience = Duration.seconds(5)
+
     public var isRunning: Bool { listener != nil }
 
     /// The port the server listens on, once it is ready.
@@ -367,7 +370,7 @@ public final class RemoteServer {
         for viewer in screenViewers where viewer.deviceID == device.id {
             sessions[viewer.id]?.task.cancel()
         }
-        let sender = ScreenSender { try await connection.send($0) }
+        let sender = ScreenSender(patience: screenPatience) { try await connection.send($0) }
         defer {
             sender.stop()
             screenViewers.removeAll { $0.id == connection.id }

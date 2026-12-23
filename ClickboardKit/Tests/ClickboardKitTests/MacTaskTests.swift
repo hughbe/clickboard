@@ -27,7 +27,7 @@ struct MacTaskTests {
         server.start()
         await eventually { server.listeningPort != nil }
         client.connect(host: "127.0.0.1", port: try #require(server.listeningPort))
-        await eventually { client.pairing.request != nil }
+        await eventuallyAsksForCode(client)
         client.pairing.submit(server.pairing.requests.first?.code ?? "")
         await eventually { client.isConnected && !client.status.runningApps.isEmpty }
     }

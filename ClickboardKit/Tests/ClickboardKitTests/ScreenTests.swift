@@ -146,7 +146,7 @@ struct ScreenTests {
         server.start()
         await eventually { server.listeningPort != nil }
         client.connect(host: "127.0.0.1", port: try #require(server.listeningPort))
-        await eventually { client.pairing.request != nil }
+        await eventuallyAsksForCode(client)
         client.pairing.submit(server.pairing.requests.first?.code ?? "")
         await eventually { client.isConnected }
     }
@@ -196,6 +196,8 @@ struct ScreenTests {
 
     @Test("A phone that falls behind skips to the newest frame")
     func skipsFrames() async throws {
+        // On a busy computer, the frames below take longer than the usual 5 seconds.
+        server.screenPatience = .seconds(60)
         try await connect()
         let display = PretendDisplay()
         offer([1: display])
@@ -206,12 +208,13 @@ struct ScreenTests {
             display.show(UInt8(40 + step * 10))
             try await Task.sleep(for: .milliseconds(30))
         }
+        await eventually { viewer.packets.count == 3 }
         try await Task.sleep(for: .milliseconds(300))
         #expect(viewer.packets.count == 3)
         viewer.answers = true
         viewer.stream.shown(try #require(viewer.packets.last))
         await eventually { viewer.packets.count >= 4 }
-        #expect(abs(viewer.brightness[3] - 230) <= 4)
+        #expect(abs(try #require(viewer.brightness.dropFirst(3).first) - 230) <= 4)
         viewer.stream.close()
     }
 

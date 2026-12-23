@@ -91,7 +91,8 @@ struct ClipboardItemTests {
 /// These use a clipboard of their own, so they leave the user's alone.
 @Suite("Mac clipboard")
 struct MacClipboardTests {
-    let pasteboard = NSPasteboard.withUniqueName()
+    // `withUniqueName` can give two tests that start together the same name.
+    let pasteboard = NSPasteboard(name: .init("ClickboardTests-\(UUID().uuidString)"))
     var clipboard: MacClipboard { MacClipboard(name: pasteboard.name) }
 
     private func copy(_ contents: [NSPasteboard.PasteboardType: Data]) {
