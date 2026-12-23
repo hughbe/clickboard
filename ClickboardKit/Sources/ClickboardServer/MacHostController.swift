@@ -119,6 +119,14 @@ public final class MacHostController: HostController {
         case .moveBy(let dx, let dy):
             guard canControlInput else { return }
             input.move(dx: dx, dy: dy)
+        case .moveTo(let display, let x, let y):
+            let bounds = CGDisplayBounds(display)
+            // The display may have been disconnected since the phone got its picture.
+            guard canControlInput, !bounds.isEmpty else { return }
+            input.move(to: CGPoint(
+                x: min(bounds.minX + min(max(x, 0), 1) * bounds.width, bounds.maxX - 1),
+                y: min(bounds.minY + min(max(y, 0), 1) * bounds.height, bounds.maxY - 1)
+            ))
         case .mouse(let button, let action):
             guard canControlInput else { return }
             input.mouse(button, action)
@@ -169,7 +177,7 @@ public final class MacHostController: HostController {
             _ = try await NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration())
         case .power(let action):
             try perform(action)
-        case .begin, .device, .run, .stop, .setClipboard, .getClipboard, .startFile, .showScreen, .screenShown, .soundReceived:
+        case .begin, .device, .run, .stop, .setClipboard, .getClipboard, .startFile, .getFile, .fileSaved, .showScreen, .screenShown, .soundReceived:
             // The server handles these itself, because the phone expects an answer.
             break
         }
@@ -328,7 +336,14 @@ private final class InputSynthesizer {
 
     func move(dx: Double, dy: Double) {
         let current = location
-        let target = Self.clamp(CGPoint(x: current.x + dx, y: current.y + dy), near: current)
+        move(from: current, to: Self.clamp(CGPoint(x: current.x + dx, y: current.y + dy), near: current))
+    }
+
+    func move(to target: CGPoint) {
+        move(from: location, to: target)
+    }
+
+    private func move(from current: CGPoint, to target: CGPoint) {
         let (type, button): (CGEventType, CGMouseButton) =
             if buttonsDown.contains(.left) { (.leftMouseDragged, .left) }
             else if buttonsDown.contains(.right) { (.rightMouseDragged, .right) }

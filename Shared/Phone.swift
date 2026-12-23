@@ -33,14 +33,15 @@ enum Phone {
 
     /// Finds a Mac and connects to it for one task.
     ///
+    /// - Parameter identity: The key that Macs recognize this iPhone by, or `nil` to read it.
     /// - Throws: `MacTaskError` with a message for the user, or `CancellationError`.
-    static func connect(to mac: TrustedDevice) async throws -> MacTask {
+    static func connect(to mac: TrustedDevice, identity: DeviceIdentity? = nil) async throws -> MacTask {
         // Connecting updates the list that it is given. An extension must not save its copy of the list,
         // because the app may have changed the list since.
         let macs = TrustedDevices(defaults: nil)
         macs.add(mac)
         let communicator = Communicator(
-            serviceType: Clickboard.serviceType, name: name, identity: try identity(),
+            serviceType: Clickboard.serviceType, name: name, identity: try identity ?? Self.identity(),
             maximumMessageSize: Clickboard.maximumMessageSize
         )
         return try await MacTask.find(mac, using: communicator, trustedMacs: macs, address: SavedAddress(from: .shared))

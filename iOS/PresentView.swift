@@ -4,7 +4,9 @@ import SwiftUI
 /// Changes slides, times the talk and moves the pointer. It covers the whole screen, so that nothing
 /// else can be tapped by accident during a talk.
 struct PresentView: View {
+    @Environment(RemoteClient.self) private var client
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(SettingsKey.presentationTimer) private var timer = PresentationTimer()
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
@@ -43,6 +45,9 @@ struct PresentView: View {
         .preferredColorScheme(.dark)
         .keepsScreenOn()
         .sendsAttachedKeyboard()
+        .onAppear { LockScreenPresenter.shared.begin(on: client.state.name ?? "the Mac") }
+        .onDisappear { LockScreenPresenter.shared.end() }
+        .onChange(of: timer) { Task { await LockScreenPresenter.shared.update() } }
     }
 }
 

@@ -68,6 +68,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             for await _ in sleeps { await server?.disconnectAll() }
         }
+        // The icon appears a moment after the app starts, and again on each display that the user connects.
+        acceptDrops()
+        let displayChanges = NotificationCenter.default.notifications(named: NSApplication.didChangeScreenParametersNotification).map { _ in }
+        Task {
+            for await _ in displayChanges { acceptDrops() }
+        }
+        let spaceChanges = NSWorkspace.shared.notificationCenter.notifications(named: NSWorkspace.activeSpaceDidChangeNotification).map { _ in }
+        Task {
+            for await _ in spaceChanges { acceptDrops() }
+        }
+    }
+
+    /// Lets the user drop files on the menu bar icon.
+    private func acceptDrops() {
+        Task {
+            for _ in 0..<5 {
+                MenuBarDropView.install { files in
+                    if let server = self.server { FileSending.send(files, on: server) }
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -86,8 +108,15 @@ private struct MenuBarIcon: View {
     @Environment(RemoteServer.self) private var server
     @Environment(\.openWindow) private var openWindow
 
+    private var symbol: String {
+        if !server.outgoingFiles.allSatisfy(\.isDone) { return "arrow.up.circle" }
+        // The panel says what went wrong.
+        if server.outgoingFiles.contains(where: { if case .failed = $0.state { true } else { false } }) { return "exclamationmark.triangle" }
+        return server.clients.isEmpty ? "cursorarrow" : "cursorarrow.motionlines"
+    }
+
     var body: some View {
-        Image(systemName: server.clients.isEmpty ? "cursorarrow" : "cursorarrow.motionlines")
+        Image(systemName: symbol)
             .accessibilityLabel("Clickboard")
             .onChange(of: server.pairing.requests.count) { old, new in
                 guard new > old else { return }

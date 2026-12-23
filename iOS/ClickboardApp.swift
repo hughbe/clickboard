@@ -3,15 +3,16 @@ import SwiftUI
 
 @main
 struct ClickboardApp: App {
-    @State private var client = RemoteClient(name: Phone.name, identity: Phone.identity, trustedMacs: Phone.trustedMacs, defaults: .shared)
+    @State private var client = RemoteClient(name: Phone.name, identity: Phone.identity, trustedMacs: Phone.trustedMacs, inbox: FileInbox(folder: .documentsDirectory), defaults: .shared)
     @State private var link: ConnectionLink?
     /// The link that the user agreed to follow, until the sheet that asked has closed.
     @State private var acceptedLink: ConnectionLink?
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
-        // A tap on the Watch also starts the app, in the background, and then nothing appears.
+        // A tap on the Watch or the Lock Screen also starts the app, in the background, and then nothing appears.
         WatchRemote.shared.start()
+        LockScreenPresenter.shared.start()
     }
 
     var body: some Scene {
@@ -31,6 +32,7 @@ struct ClickboardApp: App {
         .onChange(of: scenePhase, initial: true) {
             guard scenePhase == .active else { return }
             _ = FailedButtons.removeAll()
+            LockScreenPresenter.shared.endIfClosed()
             ClickboardShortcuts.buttonsDidChange()
         }
         // The Watch controls the Mac that was connected last, and shows its name.

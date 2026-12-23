@@ -181,8 +181,8 @@ struct MacTaskTests {
 
     @Test("A file that doesn't fit is refused before it is sent")
     func refusesHugeFile() async throws {
-        #expect(throws: HostError.self) { try FileReceiver(name: "a", size: .max) }
-        #expect(throws: HostError.self) { try FileReceiver(name: "a", size: -1) }
+        #expect(throws: MacTaskError.self) { try FileReceiver(name: "a", size: .max, on: .mac) }
+        #expect(throws: MacTaskError.self) { try FileReceiver(name: "a", size: -1, on: .mac) }
     }
 
     @Test("Names can't leave the folder or hide the file", arguments: [
@@ -190,7 +190,7 @@ struct MacTaskTests {
     ])
     func cleansNames(name: String, expected: String) async throws {
         defer { cleanUp() }
-        let receiver = try FileReceiver(name: name, size: 2)
+        let receiver = try FileReceiver(name: name, size: 2, on: .mac)
         try await receiver.append(Data("hi".utf8))
         let url = try await receiver.save(in: host.filesFolder)
         #expect(url.lastPathComponent == expected)
@@ -199,8 +199,8 @@ struct MacTaskTests {
 
     @Test("More bytes than were announced are refused")
     func refusesExtraBytes() async throws {
-        let receiver = try FileReceiver(name: "a", size: 2)
-        await #expect(throws: HostError.self) { try await receiver.append(Data("abc".utf8)) }
+        let receiver = try FileReceiver(name: "a", size: 2, on: .mac)
+        await #expect(throws: MacTaskError.self) { try await receiver.append(Data("abc".utf8)) }
         await receiver.discard()
     }
 

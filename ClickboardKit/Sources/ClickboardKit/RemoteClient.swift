@@ -60,6 +60,9 @@ public final class RemoteClient {
     /// A message for the user after a connection fails, drops or a command fails.
     public var alert: String?
 
+    /// The files that the user sends from the Mac, or `nil` to ignore them.
+    public let inbox: FileInbox?
+
     /// Asks the user for the code that a new Mac shows.
     public let pairing = PairingPrompt()
     /// The Macs that this phone has paired with.
@@ -108,6 +111,7 @@ public final class RemoteClient {
     ///   - trustedMacs: Where to remember the Macs this phone has paired with.
     ///   - reconnectionPolicy: How often to try to connect again after a connection drops.
     ///   - wakeTime: How long to try to wake a Mac.
+    ///   - inbox: Receives files that the user sends from the Mac.
     ///   - defaults: Where to save the addresses of Macs, for ``MacTask`` and ``wake(_:)``. Pass `nil` not to
     ///     save them.
     public init(
@@ -116,6 +120,7 @@ public final class RemoteClient {
         trustedMacs: TrustedDevices = TrustedDevices(),
         reconnectionPolicy: ReconnectionPolicy = ReconnectionPolicy(),
         wakeTime: Duration = .seconds(45),
+        inbox: FileInbox? = nil,
         defaults: UserDefaults? = .standard
     ) {
         communicator = Communicator(
@@ -127,6 +132,7 @@ public final class RemoteClient {
         self.trustedMacs = trustedMacs
         self.reconnectionPolicy = reconnectionPolicy
         self.wakeTime = wakeTime
+        self.inbox = inbox
         self.defaults = defaults
     }
 
@@ -228,6 +234,16 @@ public final class RemoteClient {
     public func openScreen() async throws -> ScreenStream {
         guard let mac = state.mac, let dial else { throw MacTaskError("Clickboard isn’t connected to a Mac.") }
         return ScreenStream(try await MacTask.connect(to: mac, for: .screen, trustedMacs: trustedMacs, dial: dial))
+    }
+
+    /// Forgets the files that the Mac has sent, and stops receiving. Files that have been saved stay where
+    /// they are.
+    public func clearInbox() {
+        for item in inbox?.items ?? [] where item.state == .waiting {
+            // The Mac would otherwise offer it again.
+            send(.fileSaved(file: item.id, failure: "The device didn’t want “\(item.file.name)”."))
+        }
+        inbox?.clear()
     }
 
     /// Sends the commands that are still queued, says goodbye to the Mac and forgets the
@@ -440,6 +456,11 @@ public final class RemoteClient {
         case .clipboard(let reply, let id):
             // There is no request if the user gave up waiting.
             clipboardRequests.removeValue(forKey: id)?.resume(returning: reply)
+        case .fileOffered(let file):
+            inbox?.add(file) { [weak self] in
+                guard let self else { throw CancellationError() }
+                return try await openTask()
+            }
         case .fileReceived, .screen, .screenFailed:
             // Files and the screen have connections of their own.
             break

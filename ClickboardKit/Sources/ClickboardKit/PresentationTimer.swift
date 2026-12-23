@@ -29,6 +29,12 @@ public struct PresentationTimer: Sendable, Hashable, RawRepresentable {
     /// Whether it is stopped at zero.
     public var isReset: Bool { startedAt == nil && earlier == 0 }
 
+    /// The date that a clock counts down to, or up from without a limit. It is `nil` while the timer is
+    /// stopped. A view that the app can't update, such as a Live Activity, can show the time with this.
+    public var clockDate: Date? {
+        startedAt?.addingTimeInterval((limit ?? 0) - earlier)
+    }
+
     /// The seconds it has run.
     public func elapsed(at now: Date) -> TimeInterval {
         // The clock can be set back while the timer runs.

@@ -52,6 +52,11 @@ struct MenuContent: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
 
+            if !server.clients.isEmpty || !server.outgoingFiles.isEmpty {
+                Divider()
+                FilesSection()
+            }
+
             if let keychainProblem {
                 Label("iPhones and iPads have to pair again, because Clickboard couldn’t read the key that identifies this Mac. Quit Clickboard and open it again to retry. \(keychainProblem)", systemImage: "key.slash")
                     .fixedSize(horizontal: false, vertical: true)

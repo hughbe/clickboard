@@ -43,7 +43,14 @@ struct Trackpad: View {
     /// Called with how much larger to make the picture, as two fingers move apart or together. If this
     /// is `nil`, two fingers always scroll.
     var onZoom: ((Double) -> Void)?
+    /// Returns the command that puts the pointer under a finger, or `nil` to leave the pointer where it is.
+    /// The second value says whether the finger is dragging something already.
+    var pointerCommand: ((CGPoint, Bool) -> RemoteCommand?)?
+    /// Called when the user moves the pointer without touching the place that it goes to.
+    var onPointerMove: () -> Void = {}
     @State private var taps = 0
+    /// Whether the pointer follows the finger that drags.
+    @State private var followsFinger = false
 
     var body: some View {
         TrackpadSurface(recognizesZoom: onZoom != nil) { event in
@@ -58,17 +65,26 @@ struct Trackpad: View {
 
     private func handle(_ event: TrackpadSurface.Event) {
         switch event {
-        case .move(let delta):
+        case .move(let delta, let location):
+            if isDragging, followsFinger, let command = pointerCommand?(location, true) {
+                client.send(command)
+                return
+            }
+            onPointerMove()
             let pointer = PointerMath.trackpadDelta(dx: delta.width, dy: delta.height, speed: trackpadSpeed)
             client.send(.moveBy(dx: pointer.dx, dy: pointer.dy))
         case .scroll(let delta):
             let scale = scrollSpeed * (naturalScrolling ? 1 : -1)
             client.send(.scroll(dx: delta.width * scale, dy: delta.height * scale))
-        case .tap(let fingers):
+        case .tap(let fingers, let location):
             taps += 1
+            if let command = pointerCommand?(location, false) { client.send(command) }
             client.send(.mouse(button: fingers == 1 ? .left : .right, action: .click))
-        case .dragBegan:
+        case .dragBegan(let location):
             isDragging = true
+            let command = pointerCommand?(location, false)
+            followsFinger = command != nil
+            if let command { client.send(command) }
             client.send(.mouse(button: .left, action: .press))
         case .dragEnded:
             isDragging = false
@@ -86,14 +102,14 @@ struct Trackpad: View {
 /// fingers are down at every moment, which SwiftUI's gestures don't say.
 struct TrackpadSurface: UIViewRepresentable {
     enum Event {
-        /// One finger moved.
-        case move(CGSize)
+        /// One finger moved, and where it is now.
+        case move(CGSize, at: CGPoint)
         /// Two fingers moved together.
         case scroll(CGSize)
-        /// One or two fingers touched briefly without moving.
-        case tap(fingers: Int)
+        /// One or two fingers touched briefly without moving. The point is between them.
+        case tap(fingers: Int, at: CGPoint)
         /// One finger rested on the surface. Movements until ``dragEnded`` drag.
-        case dragBegan
+        case dragBegan(at: CGPoint)
         case dragEnded
         /// Two fingers moved apart or together. The distance between them was multiplied by the factor.
         case zoom(Double)
@@ -129,6 +145,8 @@ struct TrackpadSurface: UIViewRepresentable {
         private var maximumFingers = 0
         private var distance: CGFloat = 0
         private var touchCenter = CGPoint.zero
+        /// The point between the fingers when the last of them touched the surface.
+        private var tapLocation = CGPoint.zero
         private var isDragging = false
         private var hold: Task<Void, Never>?
         /// What two fingers are doing, once that is clear, on a surface that recognizes zooming.
@@ -160,6 +178,7 @@ struct TrackpadSurface: UIViewRepresentable {
             active.formUnion(touches)
             maximumFingers = max(maximumFingers, active.count)
             touchCenter = centroid()
+            if active.count == maximumFingers { tapLocation = touchCenter }
             if active.count == 2 {
                 startSpread = currentSpread()
                 spread = startSpread
@@ -203,7 +222,7 @@ struct TrackpadSurface: UIViewRepresentable {
             switch PointerMath.trackpadMovement(
                 fingers: active.count, maximumFingers: maximumFingers, distance: distance, isDragging: isDragging
             ) {
-            case .pointer: onEvent?(.move(delta))
+            case .pointer: onEvent?(.move(delta, at: newCenter))
             case .scroll: onEvent?(.scroll(delta))
             case nil: break
             }
@@ -236,7 +255,7 @@ struct TrackpadSurface: UIViewRepresentable {
                 onEvent?(.dragEnded)
             } else if allowTap, pairGesture == nil, let time = touches.first?.timestamp,
                       time - startTime < Self.tapDuration, distance < Self.tapDistance, maximumFingers <= 2 {
-                onEvent?(.tap(fingers: maximumFingers))
+                onEvent?(.tap(fingers: maximumFingers, at: tapLocation))
             }
         }
 
@@ -247,7 +266,7 @@ struct TrackpadSurface: UIViewRepresentable {
                 guard !Task.isCancelled, let self,
                       active.count == 1, maximumFingers == 1, distance < Self.tapDistance else { return }
                 isDragging = true
-                onEvent?(.dragBegan)
+                onEvent?(.dragBegan(at: tapLocation))
             }
         }
 

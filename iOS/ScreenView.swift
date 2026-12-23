@@ -2,13 +2,18 @@ import AVFoundation
 import ClickboardKit
 import SwiftUI
 
-/// Shows the Mac's screen live. The whole view is also a trackpad, so the Mac can be used from across
-/// the room.
+/// Shows the Mac's screen live. A tap clicks what is under the finger, and the whole view is also a trackpad,
+/// so the Mac can be used from across the room.
 struct ScreenView: View {
     @Environment(RemoteClient.self) private var client
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(SettingsKey.clicksWhereTapped) private var clicksWhereTapped = true
     @State private var player = ScreenPlayer()
+    @State private var taps = TapLocator()
+    /// What an enlarged picture is centered on after a tap, or `nil` to follow the pointer. The picture would
+    /// otherwise move under the user's finger with each tap.
+    @State private var heldCenter: CGPoint?
     @State private var zoom = 1.0
     @State private var isDragging = false
     @State private var isTyping = false
@@ -37,7 +42,7 @@ struct ScreenView: View {
 
     private var picture: some View {
         GeometryReader { proxy in
-            let frame = ScreenLayout.frame(for: player.size ?? .zero, in: proxy.size, zoom: zoom, pointer: player.pointer)
+            let frame = ScreenLayout.frame(for: player.size ?? .zero, in: proxy.size, zoom: zoom, pointer: heldCenter ?? player.pointer)
             ZStack(alignment: .topLeading) {
                 VideoLayer(view: player.view)
                     .frame(width: frame.width, height: frame.height)
@@ -46,6 +51,10 @@ struct ScreenView: View {
                     .accessibilityHidden(true)
                 Trackpad(isDragging: $isDragging) { factor in
                     zoom = min(max(zoom * factor, ScreenLayout.zoomRange.lowerBound), ScreenLayout.zoomRange.upperBound)
+                } pointerCommand: { location, isDragging in
+                    pointerCommand(at: location, in: frame, isDragging: isDragging)
+                } onPointerMove: {
+                    if heldCenter != nil { withAnimation { heldCenter = nil } }
                 }
                 .disabled(!client.isConnected)
             }
@@ -53,6 +62,18 @@ struct ScreenView: View {
         .clipped()
         .overlay { message }
         .overlay(alignment: .top) { ConnectionBanner().padding(.top, 8) }
+    }
+
+    /// Puts the Mac's pointer on the point of the picture under a finger. Beside the picture, the view stays a
+    /// trackpad.
+    private func pointerCommand(at location: CGPoint, in frame: CGRect, isDragging: Bool) -> RemoteCommand? {
+        guard clicksWhereTapped, player.size != nil, let display = player.displayID else { return nil }
+        let point = isDragging
+            ? ScreenLayout.nearestPoint(to: location, in: frame)
+            : taps.point(at: location, in: frame, time: ProcessInfo.processInfo.systemUptime)
+        guard let point else { return nil }
+        if heldCenter == nil { heldCenter = player.pointer ?? CGPoint(x: 0.5, y: 0.5) }
+        return .moveTo(display: display, x: point.x, y: point.y)
     }
 
     @ViewBuilder
@@ -79,7 +100,10 @@ struct ScreenView: View {
             Spacer()
             if zoom > 1 {
                 Button("Zoom Out", systemImage: "arrow.down.right.and.arrow.up.left") {
-                    withAnimation { zoom = 1 }
+                    withAnimation {
+                        zoom = 1
+                        heldCenter = nil
+                    }
                 }
             }
             Button("Mac’s Sound", systemImage: player.playsSound ? "speaker.wave.2.fill" : "speaker.slash.fill") {
@@ -89,7 +113,10 @@ struct ScreenView: View {
             .accessibilityValue(player.playsSound ? "On" : "Off")
             if player.displays.count > 1 {
                 Menu("Display", systemImage: "display.2") {
-                    Picker("Display", selection: Binding(get: { player.displayID }, set: { player.show($0) })) {
+                    Picker("Display", selection: Binding(get: { player.displayID }, set: {
+                        player.show($0)
+                        heldCenter = nil
+                    })) {
                         ForEach(player.displays) { display in
                             Text(display.name).tag(Optional(display.id))
                         }

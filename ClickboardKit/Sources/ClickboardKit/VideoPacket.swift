@@ -163,4 +163,52 @@ public enum ScreenLayout {
             width: size.width, height: size.height
         )
     }
+
+    /// The point of the picture under a touch, from 0 to 1 in each direction, or `nil` if the touch is
+    /// beside the picture.
+    public static func point(at location: CGPoint, in frame: CGRect) -> CGPoint? {
+        guard frame.width > 0, frame.height > 0, frame.contains(location) else { return nil }
+        return nearestPoint(to: location, in: frame)
+    }
+
+    /// The same, but for a touch beside the picture, the nearest point of the picture.
+    public static func nearestPoint(to location: CGPoint, in frame: CGRect) -> CGPoint {
+        guard frame.width > 0, frame.height > 0 else { return .zero }
+        return CGPoint(
+            x: min(max((location.x - frame.minX) / frame.width, 0), 1),
+            y: min(max((location.y - frame.minY) / frame.height, 0), 1)
+        )
+    }
+}
+
+/// Finds the points of the picture that the user taps.
+///
+/// The second tap of a double tap is never exactly where the first was. The Mac counts two clicks as a
+/// double click only if they are close together, so taps that follow each other quickly get the same point.
+public struct TapLocator: Sendable {
+    private static let repeatTime: TimeInterval = 0.5
+    private static let repeatDistance = 30.0
+
+    private var last: (location: CGPoint, time: TimeInterval, point: CGPoint)?
+
+    public init() {}
+
+    /// The point under a tap, or `nil` if the tap was beside the picture.
+    ///
+    /// - Parameters:
+    ///   - location: Where the user tapped.
+    ///   - frame: Where the picture is, in the same coordinates.
+    ///   - time: When the user tapped, in seconds.
+    public mutating func point(at location: CGPoint, in frame: CGRect, time: TimeInterval) -> CGPoint? {
+        guard var point = ScreenLayout.point(at: location, in: frame) else {
+            last = nil
+            return nil
+        }
+        if let last, time - last.time < Self.repeatTime,
+           hypot(location.x - last.location.x, location.y - last.location.y) < Self.repeatDistance {
+            point = last.point
+        }
+        last = (location, time, point)
+        return point
+    }
 }

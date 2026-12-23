@@ -92,6 +92,37 @@ public final class RemoteServer {
         public fileprivate(set) var hasSound: Bool
     }
 
+    /// A file that the user sends to a phone.
+    public struct OutgoingFile: Identifiable, Sendable, Hashable {
+        public enum State: Sendable, Hashable {
+            /// The phone hasn't asked for it yet.
+            case waiting
+            /// How much has been sent, from 0 to 1.
+            case sending(Double)
+            case sent
+            /// The message is written for the user.
+            case failed(String)
+        }
+
+        public let offer: OfferedFile
+        public let phoneName: String
+        public fileprivate(set) var state = State.waiting
+        fileprivate let url: URL
+        fileprivate let deviceID: TrustedDevice.ID
+        public var id: UUID { offer.id }
+
+        /// Whether nothing more will happen to it.
+        public var isDone: Bool {
+            switch state {
+            case .waiting, .sending: false
+            case .sent, .failed: true
+            }
+        }
+    }
+
+    /// The files that the user has sent, oldest first, until ``clearFiles()`` removes them.
+    public private(set) var outgoingFiles: [OutgoingFile] = []
+
     private let identity: DeviceIdentity
     private let host: any HostController
     private let port: UInt16?
@@ -213,9 +244,88 @@ public final class RemoteServer {
     /// Forgets a paired phone and closes its connections.
     public func forget(_ device: TrustedDevice) {
         pairing.trustedDevices.remove(device)
+        outgoingFiles.removeAll { $0.deviceID == device.id }
         for session in sessions.values where session.deviceID == device.id {
             session.task.cancel()
         }
+    }
+
+    // MARK: Sending files
+
+    /// Sends files to a phone that is connected. ``outgoingFiles`` shows what becomes of them.
+    public func send(_ files: [URL], to client: Client) {
+        var offers: [OfferedFile] = []
+        for url in files {
+            do {
+                let source = try FileSource(url)
+                let file = OutgoingFile(
+                    offer: OfferedFile(name: source.name, size: source.size), phoneName: client.name, url: url, deviceID: client.deviceID
+                )
+                outgoingFiles.append(file)
+                offers.append(file.offer)
+            } catch {
+                outgoingFiles.append(OutgoingFile(
+                    offer: OfferedFile(name: url.lastPathComponent, size: 0), phoneName: client.name,
+                    state: .failed(error.localizedDescription), url: url, deviceID: client.deviceID
+                ))
+            }
+        }
+        offer(offers, on: client.id)
+    }
+
+    /// Removes all files from ``outgoingFiles``, and stops sending them.
+    public func clearFiles() {
+        outgoingFiles = []
+    }
+
+    private func offer(_ files: [OfferedFile], on connection: Connection.ID) {
+        guard let connection = sessions[connection]?.connection else { return }
+        Task {
+            // If this fails, the phone gets the offers when it connects again.
+            for file in files { try? await connection.send(.clickboard(ServerMessage.fileOffered(file))) }
+        }
+    }
+
+    private func setState(_ state: OutgoingFile.State, for file: UUID) {
+        guard let index = outgoingFiles.firstIndex(where: { $0.id == file }) else { return }
+        outgoingFiles[index].state = state
+    }
+
+    /// Sends a file that the phone has asked for.
+    ///
+    /// - Parameter isWanted: Whether the phone is still there.
+    private func deliver(
+        _ file: UUID, id: Int, to device: TrustedDevice, on connection: Connection, while isWanted: () -> Bool
+    ) async {
+        // Another phone must not get it.
+        guard let outgoing = outgoingFiles.first(where: { $0.id == file && $0.deviceID == device.id }) else {
+            let failure = "The Mac no longer sends this file."
+            try? await connection.send(.clickboard(ServerMessage.finished(id: id, failure: failure)))
+            return
+        }
+        var failure: String?
+        do {
+            let source = try FileSource(outgoing.url)
+            guard source.size == outgoing.offer.size else { throw HostError("“\(source.name)” has changed. Send it again.") }
+            setState(.sending(0), for: file)
+            while let piece = try await source.next() {
+                guard isWanted() else { throw HostError("\(device.name) stopped receiving “\(source.name)”.") }
+                guard outgoingFiles.contains(where: { $0.id == file }) else { throw HostError("The Mac stopped sending “\(source.name)”.") }
+                try await connection.send(.data(piece))
+                setState(.sending(await source.progress), for: file)
+            }
+        } catch {
+            failure = error is HostError || error is MacTaskError
+                ? error.localizedDescription : "The connection to \(device.name) was lost."
+            setState(.failed(failure!), for: file)
+        }
+        try? await connection.send(.clickboard(ServerMessage.finished(id: id, failure: failure)))
+    }
+
+    /// Notes what the phone did with a file.
+    private func phoneSaved(_ file: UUID, failure: String?, on device: TrustedDevice) {
+        guard let current = outgoingFiles.first(where: { $0.id == file && $0.deviceID == device.id }), !current.isDone else { return }
+        setState(failure.map { .failed($0) } ?? .sent, for: file)
     }
 
     // MARK: Connections
@@ -247,7 +357,7 @@ public final class RemoteServer {
         else { return }
         switch purpose {
         case .remote: try await serveRemote(connection, for: device)
-        case .task: try await serveTask(connection)
+        case .task: try await serveTask(connection, for: device)
         case .screen: try await serveScreen(connection, for: device)
         }
     }
@@ -273,6 +383,7 @@ public final class RemoteServer {
         }
 
         statusUpdates = try await welcome(connection)
+        offer(outgoingFiles.filter { $0.deviceID == device.id && $0.state == .waiting }.map(\.offer), on: connection.id)
         for try await message in connection.messages {
             guard let command = try? message.decode(RemoteCommand.self) else { continue }
             switch command {
@@ -292,6 +403,8 @@ public final class RemoteServer {
                 stopRun(for: connection.id, id: id)
             case .openLink(let url, let id):
                 Task { await open(url, id: id, for: connection) }
+            case .fileSaved(let file, let failure):
+                phoneSaved(file, failure: failure, on: device)
             case .getClipboard(let id):
                 // This can wait for the user too, and it takes time to make a large picture smaller.
                 Task {
@@ -308,10 +421,15 @@ public final class RemoteServer {
         }
     }
 
-    /// Runs a button, opens links or receives files, and sends nothing but answers.
-    private func serveTask(_ connection: Connection) async throws {
+    /// Runs a button, opens links, or receives or sends files. Sends nothing that the phone didn't ask for.
+    private func serveTask(_ connection: Connection, for device: TrustedDevice) async throws {
         var file: (receiver: FileReceiver, id: Int)?
+        /// The files that the phone has asked for and hasn't saved.
+        var delivering: Set<UUID> = []
+        var isOpen = true
         defer {
+            isOpen = false
+            for file in delivering { phoneSaved(file, failure: "\(device.name) disconnected before it had the whole file.", on: device) }
             stopRun(for: connection.id)
             // The phone left before the whole file had arrived.
             if let receiver = file?.receiver { Task { await receiver.discard() } }
@@ -348,11 +466,18 @@ public final class RemoteServer {
                 stopRun(for: connection.id, id: id)
             case .openLink(let url, let id):
                 await open(url, id: id, for: connection)
+            case .getFile(let file, let id):
+                delivering.insert(file)
+                // This keeps reading meanwhile, to notice when the phone says goodbye.
+                Task { await deliver(file, id: id, to: device, on: connection) { isOpen } }
+            case .fileSaved(let file, let failure):
+                delivering.remove(file)
+                phoneSaved(file, failure: failure, on: device)
             case .startFile(let name, let size, let id):
                 if let receiver = file?.receiver { await receiver.discard() }
                 file = nil
                 do {
-                    let receiver = try FileReceiver(name: name, size: size)
+                    let receiver = try FileReceiver(name: name, size: size, on: .mac)
                     file = (receiver, id)
                     try await finish(receiver, id: id)
                 } catch {

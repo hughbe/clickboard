@@ -27,6 +27,8 @@ public enum RemoteCommand: Codable, Sendable, Hashable {
     case device(details: DeviceDetails)
     /// Moves the pointer by a number of points. Positive values move right and down.
     case moveBy(dx: Double, dy: Double)
+    /// Puts the pointer on a point of a display. `x` and `y` go from 0 to 1, starting at the top left.
+    case moveTo(display: UInt32, x: Double, y: Double)
     /// Presses, releases or clicks a mouse button where the pointer is.
     case mouse(button: MouseButton, action: MouseAction)
     /// Scrolls the content under the pointer by a number of points, as if a finger dragged
@@ -68,6 +70,13 @@ public enum RemoteCommand: Codable, Sendable, Hashable {
     /// The Mac answers with ``ServerMessage/fileReceived(id:failure:)`` and the same number, once it
     /// has the whole file or can't save it.
     case startFile(name: String, size: Int, id: Int)
+    /// Asks for a file that the Mac has offered with ``ServerMessage/fileOffered(_:)``. Its bytes follow in
+    /// messages of the type `public.data`, and then the Mac answers with
+    /// ``ServerMessage/finished(id:failure:)`` and the same number.
+    case getFile(file: UUID, id: Int)
+    /// Says that the phone has saved a file from the Mac, or why it couldn't. The failure is written for
+    /// the user.
+    case fileSaved(file: UUID, failure: String?)
     /// Opens a web link in the Mac's default browser. The Mac answers with
     /// ``ServerMessage/finished(id:failure:)`` and the same number. It refuses links of other kinds.
     case openLink(url: URL, id: Int)
@@ -127,13 +136,16 @@ public enum ServerMessage: Codable, Sendable, Hashable {
     case appIcons([AppIcon])
     /// A command could not be carried out. The message is written for the user.
     case commandFailed(message: String)
-    /// The Mac has carried out a ``RemoteCommand/run(steps:onlyIn:id:)`` or
-    /// ``RemoteCommand/openLink(url:id:)`` command, or stopped because something failed. The failure is
-    /// written for the user.
+    /// The Mac has carried out a ``RemoteCommand/run(steps:onlyIn:id:)``,
+    /// ``RemoteCommand/openLink(url:id:)`` or ``RemoteCommand/getFile(file:id:)`` command, or stopped
+    /// because something failed. The failure is written for the user.
     case finished(id: Int, failure: String?)
     /// The Mac has saved the file of a ``RemoteCommand/startFile(name:size:id:)`` command, or couldn't.
     /// The failure is written for the user.
     case fileReceived(id: Int, failure: String?)
+    /// The user wants to send a file from the Mac. The phone gets it with
+    /// ``RemoteCommand/getFile(file:id:)``, on a connection for a task.
+    case fileOffered(OfferedFile)
     /// The answer to a ``RemoteCommand/setClipboard(item:id:)`` or
     /// ``RemoteCommand/getClipboard(id:)`` command.
     case clipboard(ClipboardReply, id: Int)
@@ -147,12 +159,30 @@ public enum ServerMessage: Codable, Sendable, Hashable {
         case id
     }
 
+    enum FileOfferedCodingKeys: String, CodingKey {
+        case _0 = "file"
+    }
+
     enum StatusCodingKeys: String, CodingKey {
         case _0 = "status"
     }
 
     enum AppIconsCodingKeys: String, CodingKey {
         case _0 = "icons"
+    }
+}
+
+/// A file that the Mac can send to the phone.
+public struct OfferedFile: Codable, Sendable, Hashable, Identifiable {
+    public var id: UUID
+    public var name: String
+    /// The size in bytes.
+    public var size: Int
+
+    public init(id: UUID = UUID(), name: String, size: Int) {
+        self.id = id
+        self.name = name
+        self.size = size
     }
 }
 

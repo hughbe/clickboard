@@ -6,6 +6,7 @@ enum SettingsKey {
     static let trackpadSpeed = "trackpadSpeed"
     static let scrollSpeed = "scrollSpeed"
     static let naturalScrolling = "naturalScrolling"
+    static let clicksWhereTapped = "clicksWhereTapped"
     static let airMouseSensitivity = "airMouseSensitivity"
     /// Points per radian. Turning the iPhone about 40° crosses a MacBook's screen.
     static let defaultAirMouseSensitivity = 2000.0
@@ -59,6 +60,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.trackpadSpeed) private var trackpadSpeed = 1.5
     @AppStorage(SettingsKey.scrollSpeed) private var scrollSpeed = 1.0
     @AppStorage(SettingsKey.naturalScrolling) private var naturalScrolling = true
+    @AppStorage(SettingsKey.clicksWhereTapped) private var clicksWhereTapped = true
     @AppStorage(SettingsKey.airMouseSensitivity) private var airMouseSensitivity = SettingsKey.defaultAirMouseSensitivity
     @AppStorage(SettingsKey.tableSensitivity) private var tableSensitivity = SettingsKey.defaultTableSensitivity
     @AppStorage(SettingsKey.haptics) private var haptics = true
@@ -76,6 +78,9 @@ struct SettingsView: View {
                         Slider(value: $scrollSpeed, in: 0.25...3)
                     }
                     Toggle("Natural Scrolling", isOn: $naturalScrolling)
+                }
+                Section("Mac’s Screen") {
+                    Toggle("Click Where You Tap", isOn: $clicksWhereTapped)
                 }
                 if UIDevice.current.userInterfaceIdiom == .phone {
                     airMouse
