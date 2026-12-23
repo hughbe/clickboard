@@ -18,9 +18,10 @@ struct ClickboardShortcuts: AppShortcutsProvider {
         )
     }
 
-    /// Tells the system that the user's buttons have changed.
-    static func buttonsDidChange() {
+    /// Tells the system and the Watch that the user's buttons have changed.
+    @MainActor static func buttonsDidChange() {
         updateAppShortcutParameters()
         ControlCenter.shared.reloadAllControls()
+        WatchRemote.shared.update()
     }
 }

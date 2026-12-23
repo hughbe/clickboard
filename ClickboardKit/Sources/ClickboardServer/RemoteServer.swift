@@ -14,6 +14,8 @@ public protocol HostController: AnyObject {
     func perform(_ command: RemoteCommand) async throws
     /// The current volume and running apps.
     func status() -> ServerStatus
+    /// The computer's model, system, battery and free space.
+    func deviceDetails() -> DeviceDetails
     /// The apps the phone can open.
     func installedApps() async -> [InstalledApp]
     /// A running app's icon as PNG data, 64 pixels square.
@@ -37,7 +39,7 @@ public protocol HostController: AnyObject {
     func wakeDetails(port: UInt16) async -> WakeDetails?
     /// The folder to save files from phones in.
     var filesFolder: URL { get }
-    /// A stream that yields whenever ``status()`` may have changed.
+    /// A stream that yields whenever ``status()`` or ``deviceDetails()`` may have changed.
     func statusChanges() -> AsyncStream<Void>
 }
 
@@ -66,6 +68,8 @@ public final class RemoteServer {
         public var name: String
         /// Which of the trusted devices this is.
         public var deviceID: TrustedDevice.ID
+        /// What the phone has told this Mac about itself.
+        public var details: DeviceDetails?
     }
 
     /// The name that phones show for this Mac.
@@ -277,6 +281,8 @@ public final class RemoteServer {
             case .openApp, .activateApp:
                 // Opening an app can take seconds. The pointer must keep moving meanwhile.
                 Task { await perform(command, for: connection) }
+            case .device(let details):
+                if let index = clients.firstIndex(where: { $0.id == connection.id }) { clients[index].details = details }
             case .run(let steps, let app, let id):
                 await start(steps, onlyIn: app, id: id, for: connection)
             case .stop(let id):
@@ -462,10 +468,17 @@ public final class RemoteServer {
         let changes = host.statusChanges()
         return Task {
             var last = self.host.status()
+            var lastDetails = self.host.deviceDetails()
             var sentIcons = Set(last.runningApps.map(\.processID))
             do {
+                try await connection.send(.clickboard(ServerMessage.device(details: lastDetails)))
                 try await self.send(last, withIconsFor: sentIcons, on: connection)
                 for await _ in changes {
+                    let details = self.host.deviceDetails()
+                    if details != lastDetails {
+                        lastDetails = details
+                        try await connection.send(.clickboard(ServerMessage.device(details: details)))
+                    }
                     let status = self.host.status()
                     guard status != last else { continue }
                     last = status

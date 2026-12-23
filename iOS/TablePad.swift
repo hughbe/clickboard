@@ -14,7 +14,7 @@ struct TablePad: View {
                 .foregroundStyle(tracker.state == .settling ? .secondary : .primary)
             Text(title)
                 .font(.headline)
-            Text("Slide in short, quick strokes and pause between them. Lift your iPhone to reposition it.")
+            Text("Slide in short strokes. Lift to reposition.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

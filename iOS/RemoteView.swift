@@ -75,6 +75,7 @@ struct RemoteView: View {
                 .background { background.view }
                 .safeAreaInset(edge: .top) { ConnectionBanner() }
                 .navigationTitle(client.state.name ?? "")
+                .navigationSubtitle(client.macDetails?.glance ?? "")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbar }
         }
@@ -180,7 +181,7 @@ struct AccessibilityBanner: View {
 
     var body: some View {
         Label {
-            Text("To move the pointer and type, allow Clickboard to control \(macName). Click the Clickboard icon in the Mac’s menu bar to set it up.")
+            Text("To control \(macName), click Clickboard in its menu bar and allow access.")
                 .font(.footnote)
         } icon: {
             Image(systemName: "exclamationmark.triangle.fill")

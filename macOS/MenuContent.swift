@@ -132,16 +132,24 @@ private struct PairedDevices: View {
             Text("Paired Devices")
                 .font(.subheadline.weight(.semibold))
             ForEach(server.pairing.trustedDevices.all) { device in
+                let client = server.clients.first { $0.deviceID == device.id }
                 HStack {
                     Label {
                         VStack(alignment: .leading) {
                             Text(device.name)
-                            Text("Last connected \((device.lastConnectedAt ?? device.pairedAt).formatted(.relative(presentation: .named)))")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            Group {
+                                if let details = client?.details {
+                                    Text("\(details.model), \(details.system)")
+                                    if let battery = details.battery { Text("Battery \(battery.summary)") }
+                                } else {
+                                    Text("Last connected \((device.lastConnectedAt ?? device.pairedAt).formatted(.relative(presentation: .named)))")
+                                }
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                         }
                     } icon: {
-                        Image(systemName: "iphone")
+                        Image(systemName: client?.details?.model.hasPrefix("iPad") == true ? "ipad" : "iphone")
                     }
                     Spacer()
                     Button("Forget") { server.forget(device) }

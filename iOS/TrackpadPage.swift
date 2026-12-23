@@ -17,16 +17,10 @@ struct TrackpadPage: View {
 
             Trackpad(isDragging: $isDragging)
             .overlay {
-                VStack(spacing: 6) {
-                    Text("Tap to click. Tap with two fingers to right-click.")
-                    Text("Drag two fingers to scroll. Touch and hold, then move, to drag.")
-                    Text("Swipe up with three fingers for Mission Control, or sideways to change desktop.")
-                }
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding()
-                .allowsHitTesting(false)
+                Text("Tap to click. Scroll with two fingers.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .allowsHitTesting(false)
             }
             .glassEffect(.regular.tint(isDragging ? .accentColor.opacity(0.25) : nil), in: .rect(cornerRadius: 28))
 

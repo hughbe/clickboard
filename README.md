@@ -19,8 +19,8 @@ Clickboard turns an iPhone or iPad into a trackpad, keyboard and remote control 
   files are saved in the Mac's Downloads folder, and web links open in the Mac's browser.
 - **Windows**: on the Buttons page, move the front window to half of the screen, fill the screen with
   it, center it, move it to the next display, or put it back where it was.
-- **Your own buttons**: on the Buttons page, make buttons that press a shortcut, open an app, move a
-  window or type some text. Choose each button's name, icon, color and place on the page. A button can show always,
+- **Your own buttons**: on the Buttons page, make buttons that press a shortcut or a media key,
+  open an app, move a window or type some text. Choose each button's name, icon, color and place on the page. A button can show always,
   or only while one app is in front on the Mac. It can also do several things in order, such as open
   Notes and then press ⌘N. You can back up your buttons to a file and restore them on another iPhone.
 - **Quick access**: run one of your buttons without opening the app, from Control Center, the Lock
@@ -32,6 +32,10 @@ Clickboard turns an iPhone or iPad into a trackpad, keyboard and remote control 
   and full-screen PDFs.
 - **Power**: lock, sleep, restart or shut down the Mac, or turn its display on or off.
 - **Wake**: wake a sleeping Mac that you have paired with, and connect to it.
+- **Mac details**: the Mac's battery level and free space are under its name at the top of the screen,
+  and Settings also has its model and macOS version. The Mac's menu shows the same about a connected
+  iPhone, without the free space.
+- **Apple Watch (trial)**: change slides, play or pause, and run your buttons from your wrist.
 
 With a keyboard attached to the iPhone or iPad, what you type goes straight to the Mac, and you don't
 have to tap a field first. This includes the arrow keys, Escape, Tab, the function keys and shortcuts
@@ -109,6 +113,28 @@ The iPhone connects to the Mac that it last used, and has to be unlocked. If a b
 one app is in front, that app has to be in front here too. If a button doesn't work, its control shows
 a warning triangle until the button works again or you open Clickboard.
 
+## Apple Watch
+
+This is a trial, to find out whether taps on the Watch reach the Mac quickly enough. After each tap, the
+Watch shows how long it took. It also says how much of that the iPhone needed to connect to the Mac, if it
+had to, and whether the iPhone was locked.
+
+To try it, use a real iPhone and Watch. In the iOS 27.3 simulator, an iPhone app can't exchange messages
+with a Watch.
+
+1. Pair the iPhone with the Mac in the app first.
+2. In Xcode, choose your team for the **Clickboard Watch** target too, and run the **Clickboard** scheme on
+   the iPhone. If the app doesn't appear on your Watch, install it from the Watch app on the iPhone.
+3. Open Clickboard on the Watch. The iPhone has to be nearby, but it can be locked. Commands go to the Mac
+   that it last connected to.
+
+**Next** also works by tapping two fingers together, on a Watch that has the Double Tap gesture. The iPhone
+stays connected to the Mac for about 20 seconds after each tap, so the next tap is faster.
+
+Once the Watch app is installed, the key that the Mac recognizes the iPhone by can be read while the iPhone
+is locked, if you have unlocked it since it started. Without the Watch app, it can be read only while the
+iPhone is unlocked.
+
 ## See the Mac's screen
 
 Tap **Show Screen** on the Trackpad page. Drag anywhere on the picture to move the pointer and tap to
@@ -144,6 +170,8 @@ shared clipboard for text.
 | ------ | -------- |
 | `iOS` | The iPhone and iPad app |
 | `Controls` | The extension with the control for Control Center |
+| `Watch` | The Apple Watch app |
+| `WatchLink` | The messages between the iPhone app and `Watch` |
 | `ShareSheet` | The extension that other apps show in the share sheet |
 | `QuickAccess` | Running a button from outside the app, for the iPhone app and `Controls` |
 | `Sending` | Sending files and links, for the iPhone app and `ShareSheet` |
@@ -175,13 +203,14 @@ message is a Communicate message that holds JSON, for example:
    recognize each other by their saved keys.
 2. The iPhone sends `begin` to say what the connection is for. The steps below describe `remote`, the
    connection that the app keeps open.
-3. The Mac sends `welcome` with the apps it can open and the addresses to wake it with, then `status` with its volume and running
-   apps, and `status` again whenever they change. It sends each running app's icon once, in
-   `appIcons`.
+3. The Mac sends `welcome` with the apps it can open and the addresses to wake it with, then `status`
+   with its volume and running apps, and `status` again whenever they change. It sends each running
+   app's icon once, in `appIcons`. Each device also sends `device` with its model, system and battery
+   when they connect and when these change. The Mac adds its free space.
 4. The iPhone sends a `RemoteCommand` for each thing the user does. If the Mac can't carry one out,
    it answers with `commandFailed`.
 
-A connection for a `task` runs a button from outside the app, or sends files and links. It works beside the
+A connection for a `task` runs a button from outside the app or from the Watch, or sends files and links. It works beside the
 remote's connection, and the Mac sends only answers on it. To send a file, the iPhone sends
 `startFile` with the name and size, and then the contents in pieces of up to 1 MB. The Mac writes them
 to a temporary folder, moves the finished file to Downloads and answers with `fileReceived`. It never

@@ -181,6 +181,9 @@ public final class MacTask {
         return connection
     }
 
+    /// Whether the connection hasn't ended, as far as this device knows.
+    public var isOpen: Bool { ending == nil }
+
     /// Says goodbye to the Mac. If a button is running, the Mac stops before its next step.
     public func close() async {
         await connection.close()

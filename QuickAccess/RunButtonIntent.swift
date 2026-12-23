@@ -10,8 +10,7 @@ struct RunButtonIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Run a Button"
     static let description = IntentDescription("Runs one of your buttons on the Mac that this device last connected to.")
     static let supportedModes: IntentModes = .background
-    /// Someone who picks up a locked iPhone must not be able to control the Mac. The key can't be read
-    /// while the iPhone is locked, either.
+    /// Someone who picks up a locked iPhone must not be able to control the Mac.
     static let authenticationPolicy = IntentAuthenticationPolicy.requiresLocalDeviceAuthentication
 
     // Xcode 26 doesn't have this type.

@@ -82,9 +82,9 @@ struct ButtonList: View {
                         Text(group.app.map { "In \($0.name)" } ?? "Always")
                     }
                 }
-                if let button = buttons.groups.first?.buttons.first {
+                if !buttons.all.isEmpty {
                     Section {} footer: {
-                        Text("To run a button without opening Clickboard, add it to Control Center, choose it for the Action button in Settings, or say “Run \(button.title) in Clickboard” to Siri.")
+                        Text("Buttons also work from Control Center, the Action button and Siri.")
                     }
                 }
             }
@@ -130,7 +130,7 @@ struct ButtonList: View {
                 Button("Restore") { buttons.restore(backup) }
                 Button("Cancel", role: .cancel) {}
             } message: { backup in
-                Text("\(backup.buttons.prefix(5).map(\.title).formatted(.list(type: .and)))\(backup.buttons.count > 5 ? " and more" : ""). A button that you’ve changed since the backup goes back to how it was. Only use files that you trust, because buttons can type and press keys on your Mac.")
+                Text("\(backup.buttons.prefix(5).map(\.title).formatted(.list(type: .and)))\(backup.buttons.count > 5 ? " and more" : ""). Changes to these buttons since the backup are lost. Only use files that you trust.")
             }
             .alert("Buttons", isPresented: Binding(get: { alert != nil }, set: { if !$0 { alert = nil } })) {
                 Button("OK") {}
@@ -182,6 +182,7 @@ nonisolated private struct ButtonBackupDocument: FileDocument {
 private struct StepDraft: Identifiable, Hashable {
     enum Kind: String, CaseIterable, Identifiable {
         case shortcut = "Press Shortcut"
+        case media = "Press Media Key"
         case app = "Open App"
         case text = "Type Text"
         case window = "Move Window"
@@ -192,6 +193,7 @@ private struct StepDraft: Identifiable, Hashable {
         var symbol: String {
             switch self {
             case .shortcut: "command"
+            case .media: "playpause"
             case .app: "macwindow"
             case .text: "character.cursor.ibeam"
             case .window: "rectangle.lefthalf.filled"
@@ -204,6 +206,7 @@ private struct StepDraft: Identifiable, Hashable {
     var kind: Kind
     var key = Key.character("a")
     var modifiers: Set<Modifier> = [.command]
+    var mediaKey = MediaKey.playPause
     var app: InstalledApp?
     var text = ""
     var pressesReturn = false
@@ -220,6 +223,9 @@ private struct StepDraft: Identifiable, Hashable {
             kind = .shortcut
             self.key = key
             self.modifiers = modifiers
+        case .media(let key):
+            kind = .media
+            mediaKey = key
         case .openApp(let bundleID, let name):
             kind = .app
             app = InstalledApp(bundleID: bundleID, name: name)
@@ -239,6 +245,7 @@ private struct StepDraft: Identifiable, Hashable {
     var step: CustomButton.Step {
         switch kind {
         case .shortcut: .shortcut(key: key, modifiers: modifiers)
+        case .media: .media(key: mediaKey)
         case .app: .openApp(bundleID: app?.bundleID ?? "", name: app?.name ?? "")
         case .text: .type(text: text, pressesReturn: pressesReturn)
         case .window: .window(action: windowAction)
@@ -304,7 +311,7 @@ struct ButtonForm: View {
                 }
             } footer: {
                 if let app = button.onlyIn {
-                    Text("The button shows only while \(app.name) is in front on the Mac.")
+                    Text("Shows only while \(app.name) is in front.")
                 }
             }
 
@@ -383,7 +390,7 @@ struct ButtonForm: View {
         } header: {
             Text("Steps")
         } footer: {
-            Text("After opening an app, the Mac waits until it’s in front before the next step. To move a step, touch and hold it. To delete one, swipe left.")
+            Text("Touch and hold a step to move it. Swipe left to delete it.")
         }
     }
 
@@ -435,8 +442,8 @@ private struct StepForm: View {
             } footer: {
                 switch draft.kind {
                 case .text: StepRows.passwordWarning
-                case .wait: Text("Add this if an app isn’t ready for the next step in time.")
-                case .shortcut, .app, .window: EmptyView()
+                case .wait: Text("For apps that need a moment after opening.")
+                case .shortcut, .media, .app, .window: EmptyView()
                 }
             }
         }
@@ -447,7 +454,7 @@ private struct StepForm: View {
 
 /// The rows of a form that say what a step does.
 private struct StepRows: View {
-    static let passwordWarning = Text("Anyone who can use this device can read the text, so don’t use it for passwords.")
+    static let passwordWarning = Text("Don’t use this for passwords. The text isn’t hidden.")
 
     @Binding var draft: StepDraft
     /// Whether the step can be one that only waits. That is no use to a button without other steps.
@@ -461,6 +468,7 @@ private struct StepRows: View {
         }
         switch draft.kind {
         case .shortcut: shortcutRows
+        case .media: mediaRow
         case .app: appRow
         case .text: textRows
         case .window: windowRow
@@ -496,6 +504,12 @@ private struct StepRows: View {
             }
         }
         .pickerStyle(.navigationLink)
+    }
+
+    private var mediaRow: some View {
+        Picker("Media Key", selection: $draft.mediaKey) {
+            ForEach(MediaKey.allCases) { Text($0.title).tag($0) }
+        }
     }
 
     private var appRow: some View {

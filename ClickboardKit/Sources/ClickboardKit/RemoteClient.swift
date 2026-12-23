@@ -43,6 +43,14 @@ public final class RemoteClient {
     public private(set) var state = State.disconnected
     /// The Mac's volume and running apps.
     public private(set) var status = ServerStatus()
+    /// What the Mac has told this phone about itself.
+    public private(set) var macDetails: DeviceDetails?
+    /// What to tell the Mac about this phone. Set this again when it changes.
+    public var phoneDetails: DeviceDetails? {
+        didSet {
+            if let phoneDetails, phoneDetails != oldValue, isConnected { outbox?.enqueue(.device(details: phoneDetails)) }
+        }
+    }
     /// The icons of the Mac's running apps as PNG data, by process ID.
     public private(set) var appIcons: [Int32: Data] = [:]
     /// The apps the Mac can open.
@@ -403,6 +411,7 @@ public final class RemoteClient {
             installedApps = apps
             state = .connected(mac)
             if let wake, let defaults { WakeDetails.save(wake, for: mac.identity, in: defaults) }
+            if let phoneDetails { outbox?.enqueue(.device(details: phoneDetails)) }
             if wakesDisplay {
                 wakesDisplay = false
                 send(.power(.wakeDisplay))
@@ -417,6 +426,8 @@ public final class RemoteClient {
             self.status = status
             let running = Set(status.runningApps.map(\.processID))
             appIcons = appIcons.filter { running.contains($0.key) }
+        case .device(let details):
+            macDetails = details
         case .appIcons(let icons):
             for icon in icons { appIcons[icon.processID] = icon.png }
         case .commandFailed(let message):
@@ -527,6 +538,7 @@ public final class RemoteClient {
         letGoOfConnection()
         state = .disconnected
         status = ServerStatus()
+        macDetails = nil
         appIcons = [:]
         installedApps = []
     }
