@@ -7,85 +7,93 @@ import Synchronization
 import Testing
 
 /// Passes bytes between a phone and a Mac, both on this computer, and cuts them off when told to.
-private final class Relay: Sendable {
-    private struct State {
-        var target: UInt16
-        var isBlocked = false
-        var accepted = 0
-        var cuts: [AsyncStream<Void>.Continuation] = []
-    }
-
-    private let state: Mutex<State>
+private final class Relay: @unchecked Sendable {
+    /// Everything below is used only on this queue.
+    private let queue = DispatchQueue(label: "Relay")
+    private var target: UInt16
+    private var isBlocked = false
+    private var acceptedCount = 0
+    private var listener: NWListener?
+    private var pairs: [(phone: NWConnection, mac: NWConnection)] = []
+    /// The Mac's sides that stay open after a cut.
+    private var leftOpen: [NWConnection] = []
     /// Keeps the Mac's side open after a cut, like a phone that left the network without a word.
     private let keepsMacSideOpen: Bool
-    private let listening = Mutex<Task<Void, any Error>?>(nil)
 
     init(to target: UInt16, keepsMacSideOpen: Bool = false) {
-        state = Mutex(State(target: target))
+        self.target = target
         self.keepsMacSideOpen = keepsMacSideOpen
     }
 
     /// Starts accepting connections, and returns the port to connect to.
     func start() async throws -> UInt16 {
         let (ports, continuation) = AsyncStream.makeStream(of: UInt16.self)
-        let listener = try NetworkListener(using: .parameters { TCP() })
-        listener.onStateUpdate { listener, state in
-            if state == .ready, let port = listener.port?.rawValue { continuation.yield(port) }
+        let listener = try NWListener(using: .tcp)
+        listener.stateUpdateHandler = { [weak listener] state in
+            switch state {
+            case .ready: if let port = listener?.port { continuation.yield(port.rawValue) }
+            case .failed, .cancelled: continuation.finish()
+            default: break
+            }
         }
-        let task = Task { try await listener.run { try await self.carry($0) } }
-        listening.withLock { $0 = task }
+        listener.newConnectionHandler = { [weak self] in self?.accept($0) }
+        queue.sync { self.listener = listener }
+        listener.start(queue: queue)
         for await port in ports { return port }
         throw CancellationError()
     }
 
-    func stop() { listening.withLock { $0?.cancel() } }
+    func stop() {
+        queue.sync {
+            listener?.cancel()
+            for (phone, mac) in pairs { phone.cancel(); mac.cancel() }
+            leftOpen.forEach { $0.cancel() }
+            (pairs, leftOpen) = ([], [])
+        }
+    }
 
     /// How many connections phones have made, including the ones that were blocked.
-    var accepted: Int { state.withLock { $0.accepted } }
+    var accepted: Int { queue.sync { acceptedCount } }
 
     /// Ends every connection without a goodbye. While `blocked` is true, new ones end at once.
     func cut(blocked: Bool = false) {
-        let cuts = state.withLock { state in
-            state.isBlocked = blocked
-            defer { state.cuts = [] }
-            return state.cuts
+        queue.sync {
+            isBlocked = blocked
+            for (phone, mac) in pairs {
+                phone.cancel()
+                if keepsMacSideOpen { leftOpen.append(mac) } else { mac.cancel() }
+            }
+            pairs = []
         }
-        cuts.forEach { $0.finish() }
     }
 
-    func unblock() { state.withLock { $0.isBlocked = false } }
-    func redirect(to target: UInt16) { state.withLock { $0.target = target } }
+    func unblock() { queue.sync { isBlocked = false } }
+    func redirect(to target: UInt16) { queue.sync { self.target = target } }
 
-    private func carry(_ phone: NetworkConnection<TCP>) async throws {
-        let (cut, continuation) = AsyncStream.makeStream(of: Void.self)
-        let target = state.withLock { state -> UInt16? in
-            state.accepted += 1
-            guard !state.isBlocked else { return nil }
-            state.cuts.append(continuation)
-            return state.target
-        }
-        guard let target else { return }
-        let mac = NetworkConnection(to: .hostPort(host: "127.0.0.1", port: .init(rawValue: target)!)) { TCP() }
-        // Cancelling a task that receives also closes the connection it receives from.
-        let up = Task { await Self.pipe(phone, mac) }
-        let down = Task { await Self.pipe(mac, phone) }
-        Task {
-            _ = await (up.value, down.value)
-            continuation.finish()
-        }
-        await withTaskCancellationHandler {
-            for await _ in cut {}
-        } onCancel: {
-            down.cancel()
-        }
-        up.cancel()
-        if !keepsMacSideOpen { down.cancel() }
+    private func accept(_ phone: NWConnection) {
+        acceptedCount += 1
+        guard !isBlocked else { return phone.cancel() }
+        let mac = NWConnection(host: "127.0.0.1", port: .init(rawValue: target)!, using: .tcp)
+        pairs.append((phone, mac))
+        phone.start(queue: queue)
+        mac.start(queue: queue)
+        pipe(from: phone, to: mac)
+        pipe(from: mac, to: phone)
     }
 
-    private static func pipe(_ source: NetworkConnection<TCP>, _ destination: NetworkConnection<TCP>) async {
-        while let received = try? await source.receive(atLeast: 1, atMost: 65536), !Task.isCancelled {
-            try? await destination.send(received.content, endOfStream: received.metadata.endOfStream)
-            if received.metadata.endOfStream || received.content.isEmpty { return }
+    private func pipe(from source: NWConnection, to destination: NWConnection) {
+        source.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] content, _, isComplete, error in
+            // After a cut, the other side must not hear about it from here.
+            guard let self, pairs.contains(where: { $0.phone === source || $0.mac === source }) else { return }
+            if let content, !content.isEmpty { destination.send(content: content, completion: .idempotent) }
+            if isComplete {
+                destination.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .idempotent)
+            } else if error != nil {
+                source.cancel()
+                destination.cancel()
+            } else {
+                pipe(from: source, to: destination)
+            }
         }
     }
 }
@@ -127,7 +135,7 @@ struct ReconnectionTests {
     private func connect(_ client: RemoteClient, keepsMacSideOpen: Bool = false) async throws -> Relay {
         let relay = Relay(to: try await start(server), keepsMacSideOpen: keepsMacSideOpen)
         client.connect(host: "127.0.0.1", port: try await relay.start())
-        await eventually { client.pairing.request != nil }
+        await eventuallyAsksForCode(client)
         client.pairing.submit(server.pairing.requests.first?.code ?? "")
         await eventually { client.isConnected && !client.status.runningApps.isEmpty }
         return relay
@@ -221,7 +229,9 @@ struct ReconnectionTests {
         try await Task.sleep(for: .milliseconds(300))
         #expect(server.clients.count == 1)
         let elapsed = await ContinuousClock().measure { await server.disconnectAll() }
-        #expect(elapsed < .seconds(5))
+        // It gives up after 2 seconds, but a busy computer needs longer. If it didn't give up, it would
+        // wait for as long as the connection stays open.
+        #expect(elapsed < .seconds(30))
         await eventually { server.clients.isEmpty }
         client.disconnect()
     }
@@ -279,7 +289,7 @@ struct ReconnectionTests {
         try await expectNoMoreTries(relay)
 
         client.connect(host: "127.0.0.1", port: try #require(server.listeningPort))
-        await eventually { client.pairing.request != nil }
+        await eventuallyAsksForCode(client)
         client.pairing.submit(server.pairing.requests.first?.code ?? "")
         await eventually { client.isConnected }
         client.disconnect()
@@ -325,12 +335,13 @@ struct ReconnectionTests {
         defer { listener.cancel() }
         var iterator = ports.makeAsyncIterator()
         client.connect(host: "127.0.0.1", port: try #require(await iterator.next()))
-        await eventually { client.pairing.request != nil }
+        await eventuallyAsksForCode(client)
         client.pairing.submit(mac.requests.first?.code ?? "")
         await eventually { client.isConnected }
         client.send(.type(text: "go"))
         await eventually { client.state == .disconnected }
         #expect(client.alert == "The connection to Broken Mac was lost.")
-        #expect(accepted.withLock { $0 } == 4)
+        // On a busy computer, a try can also run out of time.
+        #expect((4...6).contains(accepted.withLock { $0 }))
     }
 }

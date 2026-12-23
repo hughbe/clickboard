@@ -114,6 +114,17 @@ func eventually(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sour
     Issue.record("The condition never became true.", sourceLocation: sourceLocation)
 }
 
+/// Waits until the Mac asks for a code. If it doesn't, the failure says what the phone was doing, because
+/// a phone that gave up looks the same as one that is stuck.
+@MainActor
+func eventuallyAsksForCode(_ client: RemoteClient, sourceLocation: SourceLocation = #_sourceLocation) async {
+    for _ in 0..<250 {
+        if client.pairing.request != nil { return }
+        try? await Task.sleep(for: .milliseconds(20))
+    }
+    Issue.record("No code was needed. The phone is \(client.state) and says: \(client.alert ?? "nothing")", sourceLocation: sourceLocation)
+}
+
 @MainActor
 @Suite("Phone and Mac", .serialized, .timeLimit(.minutes(1)))
 struct EndToEndTests {
@@ -137,7 +148,7 @@ struct EndToEndTests {
     /// Connects `client` and waits until it asks for a code.
     private func requestCode(_ client: RemoteClient, port: UInt16) async throws -> String {
         client.connect(host: "127.0.0.1", port: port)
-        await eventually { client.pairing.request != nil }
+        await eventuallyAsksForCode(client)
         return try #require(server.pairing.requests.first?.code)
     }
 
@@ -230,7 +241,7 @@ struct EndToEndTests {
         #expect(client.alert == nil)
 
         _ = try await requestCode(client, port: port)
-        server.pairing.decline(server.pairing.requests[0])
+        server.pairing.decline(try #require(server.pairing.requests.first))
         await eventually { client.state == .disconnected }
         #expect(client.alert == "127.0.0.1 didn’t allow this device to connect.")
         #expect(client.pairing.request == nil)
@@ -244,7 +255,7 @@ struct EndToEndTests {
         let client = await pairedClient(port: port)
         client.disconnect()
         await eventually { server.clients.isEmpty }
-        server.forget(pairedPhones[0])
+        server.forget(try #require(pairedPhones.first))
         client.pairing.submit(try await requestCode(client, port: port))
         await eventually { client.isConnected }
         #expect(pairedPhones.count == 1 && trustedMacs.all.count == 1)
@@ -298,7 +309,7 @@ struct EndToEndTests {
         client.send(.mouse(button: .left, action: .press))
         await eventually { host.commands.count == 1 }
 
-        server.forget(pairedPhones[0])
+        server.forget(try #require(pairedPhones.first))
         await eventually { !client.isConnected }
         // The button the phone was holding is released.
         await eventually { host.commands.last == .mouse(button: .left, action: .release) }
@@ -325,7 +336,7 @@ struct EndToEndTests {
     func pairedClient(port: UInt16) async -> RemoteClient {
         let client = makeClient()
         client.connect(host: "127.0.0.1", port: port)
-        await eventually { client.pairing.request != nil }
+        await eventuallyAsksForCode(client)
         client.pairing.submit(server.pairing.requests.first?.code ?? "")
         await eventually { client.isConnected }
         return client

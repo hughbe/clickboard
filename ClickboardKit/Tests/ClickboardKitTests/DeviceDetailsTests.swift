@@ -18,7 +18,7 @@ struct DeviceDetailsTests {
         defer { server.stop() }
         await eventually { server.listeningPort != nil }
         client.connect(host: "127.0.0.1", port: try #require(server.listeningPort))
-        await eventually { client.pairing.request != nil }
+        await eventuallyAsksForCode(client)
         // Nothing is shared before the devices trust each other.
         #expect(client.macDetails == nil && server.clients.isEmpty)
         client.pairing.submit(server.pairing.requests.first?.code ?? "")

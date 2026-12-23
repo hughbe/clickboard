@@ -142,7 +142,7 @@ final class WakeTests {
         let port = try #require(server.listeningPort)
         let client = RemoteClient(name: "Phone", identity: { [phone] in phone }, trustedMacs: trustedMacs, wakeTime: wakeTime, defaults: defaults)
         client.connect(host: "127.0.0.1", port: port)
-        await eventually { client.pairing.request != nil }
+        await eventuallyAsksForCode(client)
         client.pairing.submit(try #require(server.pairing.requests.first?.code))
         await eventually { client.isConnected }
         let device = try #require(client.state.mac)
